@@ -441,7 +441,7 @@ bool Company::Bid(const std::string& id, Cents price, std::string* why) {
     if (!c || c->stage != Stage::tender) return no("Bids for this are closed");
     if (const std::string l = Lacks(*c); !l.empty()) return no(("It needs " + l).c_str());
     if (reputation < c->needs) return no("The client wants a higher reputation");
-    if (price < c->budget / 5) return no("That is too low, they would not take it seriously"); if (price > c->budget * 3 / 2) return no("That is far more than they have");
+    if (price < c->budget / 5) return no("That is too low for this work"); if (price > c->budget * 3 / 2) return no("That is far more than they can spend");
     c->bid = price; if (!c->answer) c->answer = hour + .25; return true;
 }
 void Company::Decide() {

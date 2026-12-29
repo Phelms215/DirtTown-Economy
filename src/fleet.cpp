@@ -59,7 +59,7 @@ static void Loads(uintptr_t site, const Here& h, Data* out) {     // takes them 
     Frame f; if (!FrameOf(site, h, &f)) return; double x, z;
     if (const HandToolsApi* hand = host::HandTools()) {           // before the loose pieces: to the game a wheelbarrow is one of those
         std::vector<HandBarrow> all(256); all.resize((size_t)std::clamp(hand->Barrows(all.data(), 256), 0, 256));
-        for (const HandBarrow& b : all) if (On(f, b.at, &x, &z) && b.at[1] - game::Ground(site, (float)b.at[0], (float)b.at[2]) > .8 && hand->RemoveBarrow(site, b.id) && out)      // its own middle is some 40 cm up
+        for (const HandBarrow& b : all) if (On(f, b.at, &x, &z) && b.at[1] - game::Ground(site, (float)b.at[0], (float)b.at[2]) > .7 && hand->RemoveBarrow(site, b.id) && out)      // its own middle is 33 cm up
             out->Add("barrow").Set("x", x).Set("y", b.at[1] - h.at[1]).Set("z", z).Set("yaw", (double)(b.yaw - f.yaw)).Set("material", b.load.material).Set("m3", b.load.m3).Set("age", b.load.age).Set("set", b.load.set);
     }
     api::Take(site, TruckOf(h, f), out);
@@ -307,8 +307,8 @@ std::map<std::string, int> Theirs() {
 }
 std::string Refuse(uintptr_t site, const catalog::Item& i, bool hire, bool bring, const Deal& d) {
     const Company& c = host::Company(); const Cents price = hire ? 0 : d.price >= 0 ? d.price : host::Cost(i.id), fee = bring && !host::AtHome() ? catalog::Freight(i) : 0;
-    if (!hire && Parks(i) && c.Parked() >= c.Spaces()) return "all " + std::to_string(c.Spaces()) + " spaces of the garage are taken. Mark a larger one at your HQ";
-    if (hire && c.Money() < catalog::Hire(i) * 8) return "the hire firm wants to see a day's hire in the bank, " + Dollars(catalog::Hire(i) * 8);
+    if (!hire && Parks(i) && c.Parked() >= c.Spaces()) return "all " + std::to_string(c.Spaces()) + " spaces of the garage are taken. Mark a larger garage at your headquarters";
+    if (hire && c.Money() < catalog::Hire(i) * 8) return "you need a day's hire in hand, " + Dollars(catalog::Hire(i) * 8);
     if (price > c.Money()) return "the company is " + Dollars(price - c.Money()) + " short";
     if (price + fee > c.Money()) return "there is no money left for its delivery, " + Dollars(fee);
     if (bring && Parks(i) && game::Vehicles(site) >= MOST) return "the site is full: " + std::to_string(MOST) + " vehicles is the most";

@@ -217,7 +217,7 @@ static void SendFree(uintptr_t site, int machine, Text* t) {
 static struct { uintptr_t site = 0; double own = 0, shown = 0, sums[4] = {}, read = 0; double* start = nullptr; } till;       // site 0: the player's own balance is in place
 static double AccountRead(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d) {      // a map opens
     till.site = 0; till.read = orig_read(a, b, c, d);
-    till.start = Matches(ml->game, B->keeps_start) ? (double*)((uintptr_t)_AddressOfReturnAddress() + 8 + B->account_start) : nullptr;
+    till.start = B && Matches(ml->game, B->keeps_start) ? (double*)((uintptr_t)_AddressOfReturnAddress() + 8 + B->account_start) : nullptr;
     return till.read;
 }
 static void AccountWrite0(uintptr_t p, double had) { orig_write[0](p, till.site ? till.own : had); }

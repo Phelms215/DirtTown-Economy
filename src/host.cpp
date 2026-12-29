@@ -240,11 +240,13 @@ static std::string Key(uintptr_t site, size_t i) { std::vector<economy::Task> al
 static void Settle(uintptr_t site) {                              // a map is open: what it shows as done has been paid
     tasks_done.clear(); just.clear(); std::vector<std::string> done; const size_t n = game::Tasks(site);
     for (size_t i = 0; i < n; i++) { tasks_done.push_back(game::TaskDone(site, i)); if (tasks_done[i]) done.push_back(Key(site, i)); }
-    if (record.world.empty()) record.world = std::to_string((long long)std::chrono::system_clock::now().time_since_epoch().count());
+    if (record.world.empty()) {                                   // written now, as it goes with the save that is open: what is done from here on may never be saved
+        record.world = std::to_string((long long)std::chrono::system_clock::now().time_since_epoch().count()); if (!save.empty()) WriteRecord();
+    }
     if (company.Founded()) company.Settled(record.world, done, std::llround(record.sold));
 }
 static void WatchTasks(uintptr_t site) {
-    const size_t n = game::Tasks(site); if (n != tasks_done.size()) { tasks_done.assign(n, false); for (size_t i = 0; i < n; i++) tasks_done[i] = game::TaskDone(site, i); return; }
+    const size_t n = game::Tasks(site); if (n != tasks_done.size()) { Settle(site); return; }
     for (size_t i = 0; i < n; i++) if (const bool d = game::TaskDone(site, i); d != tasks_done[i]) { tasks_done[i] = d; if (const economy::Task t = game::TaskOf(site, i); d && t.pays > 0) { just.push_back({ Key(site, i), t.pays }); just_at = ticks; } }
     if (!just.empty() && ticks - just_at > 60) just.clear();      // the game did not pay for it
 }
@@ -263,7 +265,7 @@ bool Create(const std::string& name, const std::string& home_map, Start start, s
     if (home.empty()) Root(""); if (home.empty()) { *why = "The player's folder is not known yet"; return false; }
     Leave(); LookAgain(); economy::Company c; c.SetBanks(web.banks); c.Found(name, home_map, StartMoney(start)); if (StartLoan(start)) c.Lend(StartLoan(start), .006, 60, web.banks.empty() ? "" : web.banks[0].id);
     const std::string s = FreeSlug(name); if (!economy::SaveSafely(FirmDir(s) + "/company.toml", c.Save(), why)) return false;
-    const bool ok = Enter(s); if (ok && !map.empty()) { kept.clear(); KeepRecord(); Claim(); Settle(open_site); } return ok;
+    const bool ok = Enter(s); if (ok && !map.empty()) { kept.clear(); if (save.empty()) KeepRecord(); else WriteRecord(); Claim(); Settle(open_site); } return ok;
 }
 bool Close(const std::string& s) {
     if (s == slug) Exit(); std::error_code e; fs::create_directories(P(home + "/companies/.closed"), e); e.clear();

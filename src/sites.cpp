@@ -95,7 +95,7 @@ static void Bank(const Site& s) {
             ui::Card card("##loans", half); ui::Text(ui::Head(), paper::kSection, "Your loans here"); bool any = false; const std::string first = host::Web().banks.empty() ? "" : host::Web().banks[0].id;
             for (const Loan& l : c.Loans()) {
                 const bool lost = c.BankOf(l.bank).id != l.bank || l.bank.empty(); if (l.bank != b.id && !(lost && b.id == first)) continue; any = true;      // the loans of a bank that is gone are paid to the first
-                ImGui::PushID(l.id.c_str()); Row("Owed of " + Dollars(l.first), Dollars(l.owed)); Row("A day, at " + Percent(l.rate), Dollars(std::min(l.payment, l.owed)), l.missed ? paper::kRed : paper::kInk); if (l.missed) Note(std::to_string(l.missed) + " missed. After " + std::to_string(c.BankOf(l.bank).patience) + " they take one of your machines.", paper::kRed);
+                ImGui::PushID(l.id.c_str()); Row("Still owed of " + Dollars(l.first), Dollars(l.owed)); Row("A day, at " + Percent(l.rate), Dollars(std::min(l.payment, l.owed)), l.missed ? paper::kRed : paper::kInk); if (l.missed) Note(std::to_string(l.missed) + " missed. After " + std::to_string(c.BankOf(l.bank).patience) + " they take one of your machines.", paper::kRed);
                 const Cents one = std::min(l.payment, l.owed); if (one < l.owed && one <= c.Money()) { if (Button("Pay " + Dollars(one))) pay = l.id, sum = one; pages::Next(); } if (l.owed <= c.Money()) { if (Button("Pay it off")) pay = l.id, sum = l.owed; } else Dim("Not enough to pay it off"); ImGui::PopID(); ui::Rule();
             }
             if (any) Note("A payment is taken after each day of 8 hours worked, next in " + Hours(DAY - std::fmod(c.hour, DAY)) + "."); else Note("You owe them nothing.");
@@ -152,7 +152,8 @@ static void Bids(const Where& w, const std::string& path) {
 }
 
 std::vector<std::pair<std::string, std::string>> Parts(const Site& s) {
-    if (s.kind != "bids") return {}; int n[6] = {}; for (const Contract& c : host::Company().Contracts()) n[(int)c.stage]++; auto With = [](const char* t, int k) { return k ? std::string(t) + " (" + std::to_string(k) + ")" : std::string(t); };
+    if (s.kind != "bids") return {}; int n[6] = {}; for (const Contract& c : host::Company().Contracts()) n[(int)c.stage] += c.stage != Stage::offered || host::Company().Lacks(c).empty();      // those that cannot be signed are listed, not counted
+    auto With = [](const char* t, int k) { return k ? std::string(t) + " (" + std::to_string(k) + ")" : std::string(t); };
     return { { "", With("Open for bids", n[(int)Stage::tender]) }, { "offers", With("To sign", n[(int)Stage::offered]) }, { "underway", With("Under way", n[(int)Stage::active]) }, { "done", "Finished" } };
 }
 void Draw(const Where& w, const Site& s, const std::string& path) {
@@ -163,7 +164,7 @@ void Draw(const Where& w, const Site& s, const std::string& path) {
 static void Todo(const Where& w) {                                // what a new company would do next
     const economy::Company& c = host::Company(); auto Step = [&](const std::string& t, const char* word, const char* to) { ui::Card card("##next"); ui::Text(ui::Head(), paper::kSection, "What next?"); Note(t, paper::kInk); if (word && Button(word, true)) browser::Go(to); };
     std::string hire = "start.dirt"; for (const Site* s : browser::All()) if (s->kind == "rental") { hire = s->address; break; }
-    int offered = 0, asked = 0; const Contract* on = nullptr; for (const Contract& k : c.Contracts()) { offered += k.stage == Stage::offered; asked += k.stage == Stage::tender && k.bid; if (k.stage == Stage::active && (!on || k.map == host::Map())) on = &k; }
+    int offered = 0, asked = 0; const Contract* on = nullptr; for (const Contract& k : c.Contracts()) { offered += k.stage == Stage::offered && c.reputation >= k.needs && c.Lacks(k).empty(); asked += k.stage == Stage::tender && k.bid; if (k.stage == Stage::active && (!on || k.map == host::Map())) on = &k; }
     for (const Loan& l : c.Loans()) if (l.missed) { Step("A loan payment is late. Pay it, or the bank takes one of your machines.", nullptr, nullptr); return; }
     if (on && on->Ready()) Step("The work for " + on->client + " is done. Hand it over and get paid.", "Your contracts", "bidboard.dirt/underway");
     else if (on && c.Fleet().empty()) Step("You have work but no machines. Hire what you need by the hour, or buy it.", "Hire machines", hire.c_str());

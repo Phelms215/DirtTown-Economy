@@ -1,0 +1,27 @@
+name = "Economy"
+version = "0.1.0"
+author = "Phelms215"
+description = "A company of your own: money, shops, banks, bids for work, machines to buy, hire and move from map to map. Other mods can add goods, shops and work."
+loader = "4.0"
+events = ["tick", "frame"]
+
+# The game sends all but two of the attachments and things standing about back to the depot. Things you paid for stay where they are.
+[[site_edit]]
+file = "world.toml"
+find = "parked_each = 2"
+replace = "parked_each = 199"
+
+[[setting]]
+name = "company"
+default = "F2"
+help = "Opens and closes your company's window: shops, banks, work, machines."
+
+[[setting]]
+name = "help"
+default = "F3"
+help = "Shows and hides the key list at the right edge of the screen."
+
+[[setting]]
+name = "mark"
+default = "G"
+help = "While you mark an area of your headquarters: sets a corner where you stand."

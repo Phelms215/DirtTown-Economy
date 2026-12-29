@@ -1,0 +1,307 @@
+# The websites a company uses. Any mod may bring a file like this one: what is in it is added, and what has the same address or
+# id as something here replaces it. docs/sdk.md explains every line. Percentages of banks are for a day of 8 hours of work
+
+[[site]]
+address = "bidboard.dirt"
+title = "BidBoard"
+slogan = "Jobs out for bids"
+kind = "bids"
+page = "#f4f6f8"
+panel = "#ffffff"
+ink = "#1d2733"
+muted = "#667484"
+accent = "#1f6fb5"
+on_accent = "#ffffff"
+head = "#173a5e"
+on_head = "#ffffff"
+
+[[site]]
+address = "hartwellheavy.dirt"
+title = "Hartwell Heavy"
+slogan = "New machines, trailers and attachments"
+kind = "shop"
+sells = ["earth", "haul", "special", "trailers", "tools"]
+page = "#1f2124"
+panel = "#2c2f33"
+ink = "#f1efe9"
+muted = "#a5a59f"
+accent = "#f2b21b"
+on_accent = "#1f2124"
+head = "#f2b21b"
+on_head = "#1f2124"
+font = "heavy"
+round = 0
+
+[[site]]
+address = "secondshift.dirt"
+title = "Second Shift"
+slogan = "Used machines, sold as they are"
+kind = "used"
+page = "#efe6d3"
+panel = "#fbf6ea"
+ink = "#3a2a1a"
+muted = "#83705a"
+accent = "#a8431f"
+on_accent = "#fff8ec"
+head = "#6b2f18"
+on_head = "#fbf0dc"
+font = "typed"
+round = 0
+
+[[site]]
+address = "haulandhire.dirt"
+title = "Haul & Hire"
+slogan = "Machines for hire, by the hour"
+kind = "rental"
+page = "#fff7f0"
+panel = "#ffffff"
+ink = "#2b2320"
+muted = "#85776f"
+accent = "#e2601a"
+on_accent = "#ffffff"
+head = "#e2601a"
+on_head = "#ffffff"
+round = 8
+
+[[site]]
+address = "plankandpost.dirt"
+title = "Plank & Post"
+slogan = "Building supplies and hand tools"
+kind = "shop"
+sells = ["hand_tools", "concrete", "pipes", "buildings", "signs", "supplies"]
+page = "#f3f6ef"
+panel = "#ffffff"
+ink = "#22301f"
+muted = "#6b7a66"
+accent = "#3f7d32"
+on_accent = "#ffffff"
+head = "#2f5e26"
+on_head = "#f3f6ef"
+round = 6
+
+[[site]]
+address = "voltline.dirt"
+title = "Voltline Supply"
+slogan = "Poles, wire, insulators and transformers"
+kind = "shop"
+sells = ["electrical"]
+page = "#0f1a2b"
+panel = "#1a2941"
+ink = "#e6eefb"
+muted = "#8ea3c2"
+accent = "#36c5f0"
+on_accent = "#0b1422"
+head = "#0b1422"
+on_head = "#36c5f0"
+round = 3
+
+[[site]]
+address = "graniteledger.dirt"
+title = "Granite Ledger Bank"
+slogan = "Large loans, low interest"
+kind = "bank"
+bank = "granite"
+text = "You need a reputation of 3 to be a customer. Our interest is the lowest of the three banks, and we give you the longest time to pay back. Machines you own and money you keep in an account here raise what we lend you."
+page = "#f5f5f2"
+panel = "#ffffff"
+ink = "#22262b"
+muted = "#70757c"
+accent = "#22344d"
+on_accent = "#ffffff"
+head = "#22344d"
+on_head = "#e9dfc3"
+round = 0
+
+[[site]]
+address = "pinefoldunion.dirt"
+title = "Pinefold Credit Union"
+slogan = "Savings, and loans for members"
+kind = "bank"
+bank = "pinefold"
+text = "We lend to members only. You become one by opening an account with $500. We lend more the more you keep in your account: up to four times what is in it on average. You need no reputation."
+page = "#eef5f0"
+panel = "#ffffff"
+ink = "#1f3329"
+muted = "#64796d"
+accent = "#1f8a5b"
+on_accent = "#ffffff"
+head = "#1f8a5b"
+on_head = "#ffffff"
+round = 10
+
+[[site]]
+address = "quickrig.dirt"
+title = "QuickRig Cash"
+slogan = "Fast loans, high interest"
+kind = "bank"
+bank = "quickrig"
+text = "We do not ask what you owe elsewhere. The interest is high, a missed payment costs 8 % extra, and after two missed payments we take one of your machines."
+page = "#fffbe0"
+panel = "#ffffff"
+ink = "#2a1240"
+muted = "#7a6a8c"
+accent = "#d6187a"
+on_accent = "#ffffff"
+head = "#ffd400"
+on_head = "#d6187a"
+font = "heavy"
+round = 12
+bookmark = false
+
+[[bank]]
+id = "granite"
+name = "Granite Ledger Bank"
+savings = 0.02
+opens = 10000
+needs_reputation = 3
+rate = 0.8
+least = 0.25
+better = 0.02
+lends = 100000
+trust = 20000
+most = 8000000
+against = 1.2
+saved = 1.5
+late = 2
+patience = 4
+longest = 240
+
+[[bank]]
+id = "pinefold"
+name = "Pinefold Credit Union"
+savings = 0.06
+opens = 500
+members_only = true
+rate = 0.9
+least = 0.45
+better = 0.02
+lends = 15000
+trust = 4000
+most = 750000
+against = 0.6
+saved = 4
+late = 1
+patience = 4
+longest = 90
+
+[[bank]]
+id = "quickrig"
+name = "QuickRig Cash"
+rate = 3
+least = 2.2
+better = 0.02
+lends = 40000
+trust = 1500
+most = 150000
+against = 0.4
+late = 8
+patience = 2
+longest = 20
+asks_nothing = true
+
+# ---- the departments of the shops. A thing goes where a [place] says, else where a word of its name fits
+[[category]]
+id = "electrical"
+title = "Power lines"
+words = ["insulator", "wire trailer", "power wire", "bucket truck", "transformer", "generator", "powerline", "power line", "power pole", "utility pole", "substation"]
+
+[[category]]
+id = "pipes"
+title = "Water & gas"
+words = ["water pipe", "gas pipe", "well pump", "water tower", "gas tank"]
+
+[[category]]
+id = "earth"
+title = "Earth moving"
+sort = "vehicle"
+items = ["excavator", "large_loader", "dozer", "compactor"]
+words = ["excavator", "loader", "dozer", "grader", "scraper", "roller", "compactor", "backhoe", "digger", "skid"]
+
+[[category]]
+id = "haul"
+title = "Trucks & haulers"
+sort = "vehicle"
+items = ["hauler", "truck", "hooklift"]
+words = ["truck", "hauler", "dumper", "tipper", "hooklift", "semi", "pickup"]
+
+[[category]]
+id = "special"
+title = "Other machines"
+sort = "vehicle"
+rest = true
+
+[[category]]
+id = "trailers"
+title = "Trailers"
+sort = "trailer"
+rest = true
+
+[[category]]
+id = "tools"
+title = "Buckets & attachments"
+sort = "attachment"
+rest = true
+
+[[category]]
+id = "hand_tools"
+title = "Hand tools"
+sort = "piece"
+
+[[category]]
+id = "concrete"
+title = "Concrete & forms"
+sort = "piece"
+words = ["concrete", "form", "rebar", "cement", "asphalt", "curb", "barrier"]
+
+[[category]]
+id = "buildings"
+title = "Buildings & yard"
+sort = "piece"
+words = ["house", "shed", "barn", "garage", "wall", "roof", "fence", "gate", "container", "tent", "bridge", "tower", "tank", "building", "office", "silo"]
+
+[[category]]
+id = "signs"
+title = "Signs & safety"
+sort = "piece"
+words = ["sign", "cone", "barrel", "barricade", "light", "lamp", "flag"]
+
+[[category]]
+id = "supplies"
+title = "Everything else"
+sort = "piece"
+rest = true
+
+# ---- who else bids. low and high: the part of a client's budget they ask for
+[[contractor]]
+name = "Dale & Daughters"
+reputation = 6
+low = 0.72
+high = 0.95
+
+[[contractor]]
+name = "Bluff Road Builders"
+reputation = 14
+low = 0.82
+high = 1.0
+
+[[contractor]]
+name = "Cheap Dirt Ltd"
+reputation = 0
+low = 0.55
+high = 0.8
+
+[[contractor]]
+name = "Northgate Civil"
+reputation = 30
+low = 0.9
+high = 1.0
+
+[[contractor]]
+name = "Two Guys, One Digger"
+reputation = 2
+low = 0.6
+high = 0.9
+
+[place]
+hand_tools_shovel = "hand_tools"
+hand_tools_wheelbarrow = "hand_tools"

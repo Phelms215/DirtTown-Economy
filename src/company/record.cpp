@@ -1,0 +1,28 @@
+#include "record.h"
+#include <algorithm>
+
+namespace economy {
+uint32_t Record::Add(Tag t) { t.id = next++; const uint32_t id = t.id; tags.emplace(id, std::move(t)); return id; }
+std::string Record::Save() const {
+    Data d; d.top.Set("format", 1).Set("world", world).Set("sold", sold).Set("next", (double)next).Set("laid", Array(laid.begin(), laid.end()));
+    for (const auto& [id, t] : tags) {
+        Table& o = d.Add("tag"); o.Set("id", (double)id).Set("item", t.item).Set("asset", t.asset).Set("with", t.with).Set("at", Array{ t.at[0], t.at[1], t.at[2] }).Set("site", t.site).Set("paid", t.paid);
+        for (const auto& [k, v] : t.notes) o.Set("x." + k, v);     // so that no note can be taken for one of ours
+    }
+    return Write(d);
+}
+bool Record::Load(const std::string& text, std::string* why) {
+    Data d; Record r; auto no = [&](const std::string& w) { if (why) *why = w; return false; };
+    std::string bad; if (!Parse(text, &d, &bad)) return no(bad);
+    if (d.top.Number("format") != 1) return no("this file is from a newer version");
+    r.world = d.top.Text("world"); r.sold = d.top.Number("sold"); for (const std::string& c : d.top.Texts("laid")) r.laid.insert(c);
+    for (const Table* t : d.All("tag")) {
+        Tag g; const auto at = t->Numbers("at"); g.id = (uint32_t)t->Number("id"); g.item = t->Text("item"); g.asset = t->Text("asset"); g.with = t->Text("with"); g.site = t->Flag("site"); g.paid = t->Flag("paid");
+        if (!g.id || g.item.empty() || at.size() != 3 || r.tags.count(g.id)) return no("machine " + std::to_string(g.id) + " makes no sense");
+        for (size_t i = 0; i < 3; i++) g.at[i] = at[i];
+        for (const auto& [k, v] : t->keys) if (k.rfind("x.", 0) == 0) g.notes[k.substr(2)] = t->Text(k);
+        r.next = std::max(r.next, g.id + 1); r.tags.emplace(g.id, std::move(g));
+    }
+    r.next = std::max(r.next, (uint32_t)d.top.Number("next", 1)); *this = std::move(r); return true;
+}
+}

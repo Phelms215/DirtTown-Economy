@@ -1,0 +1,27 @@
+[contract]
+id = "economy_pump_pads"
+name = "Pads and power for the pumps"
+client = "Valley Water Board"
+map = "valley"
+text = "Pour two concrete pads for our pumps and run a power line of at least three poles to them. You choose the place. For the pads you need form wood, a mixer truck and a batch plant to fill it. For the line you need poles, insulators, wire, a guide line, a bucket truck, and a wire trailer or winch truck to pull the wire."
+mods = ["Concrete & Asphalt", "Power"]
+advance = 4000
+pays = 9000
+late_per_hour = 100
+hours = 16
+reputation = 2
+
+[[goal]]
+metric = "pad_m2"
+text = "Concrete pads, m2"
+at_least = 18
+
+[[goal]]
+metric = "poles"
+text = "Poles standing"
+at_least = 3
+
+[[goal]]
+metric = "line_m"
+text = "Power line, m"
+at_least = 60

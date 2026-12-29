@@ -1,0 +1,65 @@
+# A line of poles stands on the map once this is signed. One pole is down and its wires are on the ground. The mod Power sets them up
+[contract]
+id = "economy_storm"
+name = "Repairs after the storm"
+client = "Valley Power"
+map = "valley"
+text = "The wind took down one of our poles and the wires on both sides of it. Set a new pole where the old one stood and put the wires back up. You need a bucket truck, a wood pole, insulators and wire, all from Voltline Supply."
+mods = ["Power"]
+advance = 1500
+pays = 5500
+late_per_hour = 200
+hours = 6
+reputation = 2
+
+[[goal]]
+metric = "broken"
+text = "Poles and wires still down"
+at_most = 0
+
+[[goal]]
+metric = "line_m"
+text = "Power line up, m"
+at_least = 60
+
+[[piece]]
+id = 1
+type = "power.pole"
+at = [392, 168]
+turned = 175
+
+[[piece]]
+id = 2
+type = "power.pole"
+at = [394, 147]
+turned = 175
+state = "damaged"
+
+[[piece]]
+id = 3
+type = "power.pole"
+at = [396, 126]
+turned = 175
+
+[[piece]]
+id = 4
+type = "power.pole"
+at = [398, 105]
+turned = 175
+
+[[piece]]
+id = 11
+type = "power.line"
+ends = [1, 2]
+state = "damaged"
+
+[[piece]]
+id = 12
+type = "power.line"
+ends = [2, 3]
+state = "damaged"
+
+[[piece]]
+id = 13
+type = "power.line"
+ends = [3, 4]

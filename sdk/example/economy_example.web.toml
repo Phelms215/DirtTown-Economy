@@ -1,0 +1,21 @@
+# Work that goes out for bids on BidBoard. No code is needed for this, only somebody who counts "example_stakes": the example does
+[[job]]
+id = "example_stakes"
+name = "Stake out a plot"
+client = "Marsh Surveyors"
+text = "Set survey stakes on the plot, anywhere on this map. You pay for the stakes yourself."
+mods = ["Economy example"]
+base = 400
+hours = 2
+reputation = 1
+name_counts = 0.3
+
+[[job_goal]]
+job = "example_stakes"
+metric = "example_stakes"
+text = "Stakes set"
+from = 5
+to = 20
+step = 5
+each = 40
+material = 4

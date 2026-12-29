@@ -1,0 +1,18 @@
+# One file is one contract. Dollars, and hours of work. docs/sdk.md explains every line
+[contract]
+id = "economy_first_curb"
+name = "Forms for nine metres of curb"
+client = "Flower Hill Allotments"
+map = "flower_hill"
+text = "Set forms for nine metres of curb: three curb forms. The gravel pad is level, so any spot on it will do. Forms that stand there already count. You need form wood, from Plank & Post."
+mods = ["Concrete & Asphalt"]
+advance = 500
+pays = 2500
+late_per_hour = 50
+hours = 8
+reputation = 1
+
+[[goal]]
+metric = "curb_forms"
+text = "Curb forms standing"
+at_least = 3

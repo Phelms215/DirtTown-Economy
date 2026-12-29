@@ -1,0 +1,68 @@
+// The few things we ask of the game itself. Everything here runs on the game's main thread and guards its reads
+#pragma once
+#include "../../third_party/modloader/modloader.h"
+#include "../company/bed.h"
+#include "../company/company.h"
+#include "build.h"
+#include <string>
+#include <vector>
+
+struct Pose { float x[4], y[4], z[4], pad[4]; double at[4]; };   // the game's own layout: left, up, forward, place
+static_assert(sizeof(Pose) == 0x60);
+
+namespace game {
+bool Init(const MLApi* api, const char* mod, void (*on_frame)(uintptr_t site));
+
+bool SiteFiles(uintptr_t site, char* file, char* save, char* name, int nf, int ns, int nn);     // the open map's own file, its save and its title; false on the main menu
+int LoadModel(uintptr_t site, const char* path);                 // -1: it did not load. The game keeps one per path
+void Draw(uintptr_t site, int model, const Pose& at);            // only from on_frame
+bool Look(uintptr_t site, float* heading, float* yaw, float* pitch);        // false: not on foot
+float Ground(uintptr_t site, float x, float z);
+bool Inside(uintptr_t site, float x, float z);                     // the part of the map that has ground to stand on
+size_t Machines(uintptr_t site);
+uintptr_t Machine(uintptr_t site, size_t i);
+bool Name(uintptr_t machine, char* out, int n);
+bool Where(uintptr_t machine, double xyz[3]);
+float Radius(uintptr_t site, size_t i);                          // of what it covers on the ground, 0 when unknown
+bool Footprint(uintptr_t site, size_t i, float e[4]);             // what it covers, in its own frame: across from, to, along from, to
+bool Yaw(uintptr_t site, size_t machine, float* yaw);
+int Make(uintptr_t site, const char* item);                      // the player's own; its number, or -1
+bool Put(uintptr_t site, int machine, float x, float y, float z, float yaw);
+bool SendBack(uintptr_t site, int machine, char* why, int n);
+int Vehicles(uintptr_t site);                                    // how many count towards the site's 20
+struct Listed { std::string name, title; int type; };              // type: 0x100 a vehicle, 0x101 an attachment or a thing, 0x102 a trailer, 0x103 a pipe
+std::vector<Listed> Catalog();                                   // all the game can make
+size_t CatalogSize();
+// what lies in beds and buckets
+size_t Beds(uintptr_t site);
+uintptr_t BedOwner(uintptr_t site, size_t bed);                  // its machine, 0: none
+bool ReadBed(uintptr_t site, size_t bed, economy::Bed* out);      // false: it has no bed of cells now
+bool LayBed(uintptr_t site, size_t bed, const economy::Bed& load);        // in place of what is in it; its size must be the same
+std::string MaterialName(uintptr_t site, int number);
+int Material(uintptr_t site, const char* name);                  // its number on this map, or -1
+// The game's one balance: its store, deliveries, recovery and jobs all go through it. While the company holds it, the balance is
+// the company's money, and owned.toml keeps being written with what the player had of their own.
+enum { TILL_JOBS, TILL_SOLD, TILL_RECOVERY, TILL_DELIVERY, TILL_SHOP, TILL_KINDS };
+bool Till(uintptr_t site, int64_t cents, int64_t moved[TILL_KINDS]);     // shows this much money. True: the game moved some since the last call, in cents by reason
+void TillBack(uintptr_t site);                                   // the player's own balance again
+// the map's own jobs
+size_t Tasks(uintptr_t site);
+bool TaskDone(uintptr_t site, size_t i);
+economy::Task TaskOf(uintptr_t site, size_t i);
+void OnStation(int (*fn)(uintptr_t site));                       // the forward station's screen is open: 0 ours is drawn instead, 1 close it, 2 the game's own, 3 the same without anything to order
+// The start screen. Its rows are the maps, each with this player's saves
+struct Save { std::string file, ago, played, size; }; struct SiteRow { std::string title, by, size; uint64_t workshop; std::vector<Save> saves; };
+struct Choice { enum { NONE, NEW, LOAD } what; int site, save; };      // comes in as what the game itself would do
+bool OnMenu(void (*fn)(const std::vector<SiteRow>& sites, bool* cover, Choice* choice));     // each picture of it. cover: ours lies over the game's list, which may start nothing
+bool MenuInit(const MLApi* api, const char* mod);
+bool MenuImGui(MLImGui* out);                                    // the loader's own is not ready on the start screen
+
+// Loose pieces one lifts, drops and hauls. To the game each is a rock with corners of a mod's own, saved with the map
+struct Half { float x, y, z; };
+bool AddPiece(uintptr_t site, const Half& half, float kg, const double at[3], float yaw);
+bool PieceOf(uintptr_t site, size_t i, Half* half, float* kg);
+size_t Rocks(uintptr_t site);
+bool RockAt(uintptr_t site, size_t i, Pose* out);
+int Carried(uintptr_t site);                                     // the rock in the player's arms, or -1
+bool RemoveRock(uintptr_t site, size_t i);                       // let go of first, when carried
+}

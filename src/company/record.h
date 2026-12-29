@@ -1,0 +1,30 @@
+// What we keep beside each save of a map: which machine on it is which, what other mods noted about them, which contracts were laid
+// out there, and what the game had paid by then. Loading an older save brings the older record.
+#pragma once
+#include "data.h"
+#include <cstdint>
+#include <map>
+#include <set>
+
+namespace economy {
+struct Tag {                                                       // one machine or thing that stands on the map
+    uint32_t id = 0; std::string item, asset, with;                // asset: which of the company's. with: the one it came with, as a bucket with its digger
+    double at[3] = {}; bool site = false, paid = false;            // site: it belongs to the map
+    std::map<std::string, std::string> notes;
+};
+class Record {
+public:
+    std::string world;                                             // the play-through: all saves that come from one start of the map
+    double sold = 0;                                               // cents of material sold by the time of this save
+    std::set<std::string> laid;                                    // contracts whose site was prepared here
+    uint32_t Add(Tag t);                                           // gives it its id
+    bool Remove(uint32_t id) { return tags.erase(id) != 0; }
+    Tag* Get(uint32_t id) { const auto i = tags.find(id); return i == tags.end() ? nullptr : &i->second; }
+    const std::map<uint32_t, Tag>& Tags() const { return tags; }
+    void Clear() { *this = {}; }
+    std::string Save() const;
+    bool Load(const std::string& text, std::string* why);          // false: nothing is changed
+private:
+    std::map<uint32_t, Tag> tags; uint32_t next = 1;
+};
+}

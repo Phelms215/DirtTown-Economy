@@ -1,0 +1,104 @@
+# Prices, names and descriptions. Any mod may bring a file like this one for its own things: docs/sdk.md.
+# Your own prices.toml in the economy folder of your profile wins over all of them
+
+[machines]
+excavator = 240000
+large_loader = 290000
+dozer = 310000
+compactor = 140000
+hauler = 390000
+truck = 42000
+hooklift = 130000
+bandvagn = 95000
+dirtbike = 7500
+snowmobile = 11000
+feeder = 70000
+trailer = 18000
+bale_trailer = 9000
+wheeled_crusher = 260000
+screener = 80000
+excavator_bucket = 3500
+planing_bucket = 3850
+rock_bucket = 4200
+breaker = 30000
+rock_claw = 28000
+tiltrotator = 45000
+bucket = 5000
+large_bucket = 14000
+loader_planing_bucket = 9000
+loader_rock_bucket = 24000
+plow = 12000
+flipper = 9500
+forks = 5000
+jib = 4500
+flatrack = 5000
+tipper = 14000
+
+[goods]
+pipe = 2000
+pipe_small = 1000
+hand_tools_shovel = 45
+hand_tools_wheelbarrow = 160
+
+[about]
+excavator = "Digs trenches, pits and slopes, and loads haulers. It takes different buckets and tools."
+large_loader = "Moves large heaps and loads haulers. It takes buckets, forks and other tools on its front."
+dozer = "Pushes ground with its blade: for clearing a site, spreading a fill and rough levelling."
+compactor = "Rolls a fill hard and flat, so that it carries a road."
+hauler = "Carries dirt, rock and ore in its bed, also over rough ground, and tips it out."
+truck = "For driving around and for towing a trailer."
+hooklift = "Pulls a flatrack or a tipper body onto its back with a hook, and sets it down again."
+bandvagn = "A small carrier on tracks. It gets over soft ground and snow."
+dirtbike = "The quickest way around a large map. It carries nothing."
+snowmobile = "For getting around in snow. It carries nothing."
+feeder = "A hopper with belts, on tracks. Tip loads in and it carries them onto a heap or into a truck."
+trailer = "Hauls machines and loads behind a truck."
+bale_trailer = "A light trailer."
+wheeled_crusher = "Crushes rock into gravel. It is towed to where you need it."
+screener = "Sorts what you tip in: fine material on one belt, stones on the other. It is towed to where you need it."
+excavator_bucket = "The usual digging bucket for the excavator."
+planing_bucket = "A wide excavator bucket with a straight edge and no teeth, for ditches, slopes and a smooth finish."
+rock_bucket = "An excavator bucket with gaps in it: dirt, sand and gravel fall through and the rocks stay in. Clay sticks."
+breaker = "A hammer for the excavator that breaks rock, paving and boulders too large to move."
+rock_claw = "Two jaws for the excavator that grip a boulder and turn it, for lifting and placing large rocks."
+tiltrotator = "Sits between the excavator and its bucket. It tilts the bucket to both sides and turns it all the way round."
+bucket = "A bucket for the front of a loader."
+large_bucket = "The large bucket for the large loader, for moving a lot of material at once."
+loader_planing_bucket = "A wide loader bucket with a straight edge, for spreading a fill and leaving it flat."
+loader_rock_bucket = "A loader bucket with gaps in it: dirt, sand and gravel fall through and the rocks stay in."
+plow = "A plow blade for the front of a loader."
+flipper = "An attachment with two rams for the front of a loader."
+forks = "Forks for the front of the large loader, to lift pallets and long things."
+jib = "A crane arm for the front of the large loader."
+flatrack = "A flat platform the hooklift carries."
+tipper = "A body for loose material that the hooklift carries and tips."
+pipe = "A large pipe that takes a creek under a road. Lay it in, cover it, and drive over it."
+pipe_small = "A pipe for a ditch or a narrow creek. Lay it in, cover it, and drive over it."
+hand_tools_shovel = "Digs and throws the ground by hand, and smooths it. For corners no machine gets to."
+hand_tools_wheelbarrow = "Holds 0.12 m3 of one material. Push it by hand and tip it out where you need it."
+
+[needs]
+excavator_bucket = "an excavator"
+planing_bucket = "an excavator"
+rock_bucket = "an excavator"
+breaker = "an excavator"
+rock_claw = "an excavator"
+tiltrotator = "an excavator"
+bucket = "a loader"
+large_bucket = "a large loader"
+loader_planing_bucket = "a large loader"
+loader_rock_bucket = "a large loader"
+plow = "a loader"
+flipper = "a loader"
+forks = "a large loader"
+jib = "a large loader"
+flatrack = "a hooklift"
+tipper = "a hooklift"
+hooklift = "a flatrack or a tipper"
+trailer = "a truck to tow it"
+bale_trailer = "a truck to tow it"
+wheeled_crusher = "a machine to tow it, and one to load it"
+screener = "a hauler or large loader to tow it, and a machine to load it"
+feeder = "a machine to load it"
+pipe = "something to lift it, such as an excavator with a chain"
+pipe_small = "something to lift it, such as an excavator with a chain"

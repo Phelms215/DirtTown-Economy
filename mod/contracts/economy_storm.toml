@@ -19,8 +19,9 @@ at_most = 0
 
 [[goal]]
 metric = "line_m"
-text = "Power line up, m"
-at_least = 60
+text = "Line put back up, m"
+at_least = 40
+new = true
 
 [[piece]]
 id = 1

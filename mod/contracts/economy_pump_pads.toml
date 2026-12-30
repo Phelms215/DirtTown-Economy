@@ -15,13 +15,16 @@ reputation = 2
 metric = "pad_m2"
 text = "Concrete pads, m2"
 at_least = 18
+new = true
 
 [[goal]]
 metric = "poles"
 text = "Poles standing"
 at_least = 3
+new = true
 
 [[goal]]
 metric = "line_m"
 text = "Power line, m"
 at_least = 60
+new = true

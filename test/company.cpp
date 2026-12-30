@@ -62,6 +62,10 @@ int main() {
 
     // contracts
     Contract k; Parse(STORM, &d, &why); Check("a contract with a site of its own reads", ReadContract(d, &k, &why) && k.pays == 400000 && k.goals[1].most);
+    { Company n; Contract o; std::string y; o.id = "site"; o.map = "valley"; Goal down, line; down.metric = "broken"; down.most = true; down.need = 0; line.metric = "line_m"; line.need = 40; line.fresh = true; o.goals = { down, line };
+      n.Found("N", "valley", 1000000); n.Offer(o); n.Accept("site", &y); const auto say = [&](double b, double l) { n.Measure("valley", "broken", b); n.Measure("valley", "line_m", l); };
+      say(-1, -1); Check("nothing is met while the site is being set up", !n.Contracts()[0].Ready() && !n.Contracts()[0].goals[0].Met() && !n.Contracts()[0].goals[1].Met());
+      say(3, 62); Check("what stands there after that does not count as new", n.Contracts()[0].goals[1].have == 0 && !n.Contracts()[0].Ready()); say(0, 104); Check("the repaired line does", n.Contracts()[0].Ready()); }
     Check("it is offered once", c.Offer(k) && !c.Offer(k));
     { Company n; Contract o = k, late = k; n.Found("N", "valley", 1000000); n.Offer(o); late.text = "new text"; late.mods = { "Lines & Power" }; n.Offer(late);
       Check("an offer that is not signed follows the mod's file", n.Contracts().size() == 1 && n.Contracts()[0].text == "new text" && n.Contracts()[0].mods.size() == 1);

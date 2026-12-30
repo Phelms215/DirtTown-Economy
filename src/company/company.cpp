@@ -118,15 +118,15 @@ bool Company::Accept(const std::string& id, std::string* why) {
 void Company::Measure(const std::string& map, const std::string& metric, double have) {
     for (Contract& c : contracts) if (c.map == map && c.stage == Stage::active) for (Goal& g : c.goals) if (g.metric == metric) { if (g.fresh && g.base < 0) g.base = have; g.have = g.fresh ? std::max(0.0, have - g.base) : have; }
 }
+Cents Contract::Off() const { return hours > 0 ? std::min(pays, (Cents)std::llround(std::max(0.0, worked - hours) * (double)late)) : 0; }
 bool Company::Finish(const std::string& id, std::string* why) {
     Contract* c = Job(id);
     auto no = [&](const char* w) { if (why) *why = w; return false; };
     if (!c || c->stage != Stage::active) return no("This contract is not under way");
     if (!c->Ready()) return no("The work is not finished");
-    const double over = c->hours > 0 ? std::max(0.0, c->worked - c->hours) : 0;
-    const Cents off = std::min(c->pays, (Cents)std::llround(over * (double)c->late));
+    const Cents off = c->Off();
     c->stage = Stage::done;
-    if (!Did("contract:" + id + ":done")) reputation += over > 0 ? c->reputation / 2 : c->reputation;
+    if (!Did("contract:" + id + ":done")) reputation += c->hours > 0 && c->worked > c->hours ? c->reputation / 2 : c->reputation;
     Take("contract:" + id + ":pay", c->pays - off, off ? "Finished " + c->name + ", late" : "Finished " + c->name, c->map);
     ids.insert("contract:" + id + ":done");
     return true;

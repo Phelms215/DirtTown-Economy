@@ -59,6 +59,7 @@ struct Contract {
     // out for bids: what the client has, by when they want prices, ours, when they decide, how much a good name weighs (0 to 1), and who else is after it
     Cents budget = 0, bid = 0; double closes = 0, answer = 0, weight = 0; std::vector<Rival> rivals; std::string winner;
     double worked = 0;                                             // hours spent on it. They pass only while its map is open
+    Cents Off() const;                                             // what being late has cost
     bool Ready() const { for (const Goal& g : goals) if (!g.Met()) return false; return !goals.empty(); }
 };
 

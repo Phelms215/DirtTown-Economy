@@ -140,7 +140,7 @@ static void Bids(const Where& w, const std::string& path) {
             if (w.rows) { pages::Visit(w, k.map, "Go to the site"); pages::Next(); } else if (k.map != host::Map()) Dim("Go to its map from the start screen"); else if (k.Ready() && Button("Hand it over", true)) finish = k.id;
             if ((w.rows || k.map == host::Map()) && !k.Ready() && ui::Sure(k.id, "Give it up", "Sure? You pay back what you got for signing")) quit = k.id;
         }
-        if (k.stage == Stage::done) Dim("Done, for " + Dollars(k.pays + k.advance)); if (k.stage == Stage::failed) Dim("Given up", paper::kRed); if (k.stage == Stage::lost) Dim(k.winner.empty() ? "Your price was too high: " + Dollars(k.bid) : k.winner + " got it. You asked " + Dollars(k.bid), paper::kRed);
+        if (k.stage == Stage::done) Dim("Done, for " + Dollars(k.pays - k.Off() + k.advance) + (k.Off() ? ". It was late: " + Dollars(k.Off()) + " less" : "")); if (k.stage == Stage::failed) Dim("Given up", paper::kRed); if (k.stage == Stage::lost) Dim(k.winner.empty() ? "Your price was too high: " + Dollars(k.bid) : k.winner + " got it. You asked " + Dollars(k.bid), paper::kRed);
         } ImGui::PopID(); ui::Gap(2);
     }
     const auto& kinds = host::Web().jobs; const bool any_kind = std::any_of(kinds.begin(), kinds.end(), [&](const JobKind& j) { Contract x; x.mods = j.mods; for (const JobGoal& g : j.goals) x.goals.push_back({ g.metric, g.text }); return c.Lacks(x).empty(); });

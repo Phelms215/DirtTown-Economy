@@ -66,7 +66,7 @@ int main() {
     Check("accepting pays the advance", c.Accept("storm_1", &why) && c.Money() == had + 50000); Check("unfinished work is not paid", !c.Finish("storm_1", &why) && c.Money() == had + 50000);
     c.Pass("valley", 2); c.Pass("home", 20); Check("its time stands still while you are away", c.Active("valley")->worked == 2); c.Pass("valley", 2);
     c.Measure("valley", "outage", 1); c.Measure("valley", "poles", 1); Check("both goals count", !c.Finish("storm_1", &why)); c.Measure("valley", "outage", 0);
-    Check("finished an hour late", c.Finish("storm_1", &why) && c.Money() == had + 50000 + 390000 && c.reputation == name + 1); Check("and paid once", !c.Finish("storm_1", &why));
+    Check("finished an hour late", c.Finish("storm_1", &why) && c.Money() == had + 50000 + 390000 && c.reputation == name + 1); Check("and it says so", c.Contracts()[0].Off() == 10000); Check("and paid once", !c.Finish("storm_1", &why));
     for (int i = 0; i < 500; i++) c.Take("x" + std::to_string(i), 1, "x");
     Company again; Check("the company reads back the same", again.Load(c.Save(), &why) && again.Save() == c.Save()); again.Take("job:1", 5000, "job"); Check("old payments are still known", again.Money() == c.Money());
     Check("a broken file changes nothing", !again.Load("format = 1\n[[machine]]\nid = \"a\"\n", &why) && again.Money() == c.Money()); Check("money reads well", Dollars(123456700) == "$1 234 567" && Dollars(-5000) == "-$50");

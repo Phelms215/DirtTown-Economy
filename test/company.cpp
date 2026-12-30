@@ -88,6 +88,8 @@ int main() {
         v.push_back({ "", "truck", "Truck" }); k.See("home", &v, price); Check("what it cannot pay gets no id", v[2].id.empty() && k.Fleet().size() == 2);
         v = { { two, "truck", "Truck" } }; k.See("home", &v, price); Check("the one that went is at the depot", k.Find(one)->where == Where::depot && k.Find(two)->where == Where::map);
         v = { { "", "truck", "Truck" } }; k.See("other", &v, price); Check("and comes out of it again", v[0].id == one && k.Money() == 40000 && k.Find(one)->map == "other" && k.Find(two)->map == "home");
+        { Company q = k; q.ToDepot(two); q.Load_(two, "[[other]]\nmod = \"x\"\n"); Check("what is mounted on it is kept at the depot", q.Find(two)->cargo.size() > 5); std::set<std::string> seen;
+          Check("and handed out once", q.Place(two, "home") && q.Find(two)->cargo.empty()); }
         const std::string load = "[[loose]]\nw = 0.5\nsaid = \"a \\\"b\\\"\"\n"; Company r; std::string got; k.Depart(two, "other", ""); k.Load_(two, load);
         Check("a load of many lines reads back", r.Load(k.Save(), &why) && r.Save() == k.Save() && r.Arrive(two, &got) && got == load);
         Check("one that could not leave stays", k.Stay(two) && k.Find(two)->where == Where::map && k.Find(two)->map == "home" && k.Find(two)->cargo.empty());

@@ -185,7 +185,7 @@ const EconomyApi* eco = EconomyBind();      // from your first tick. Null: Econo
 | `Lays(type, lay)` | sets up the `[[piece]]`s of contracts whose type starts so. All pieces of one contract come in one call |
 | `Tag`, `Note`, `SetNote` | a machine's number, and your own texts on it. They stay with it through saves and to other maps |
 | `Paid(machine)` | for a machine your mod made out of something already paid for. Without it the company is charged |
-| `Hauls(mod, take, put)` | what is yours on a truck goes with it to another map |
+| `Hauls(mod, take, put)` | what is yours on a truck goes with it to another map, and to the depot and back |
 | `Site(&site)`, `Go`, `IsOpen` | a page of your own in the browser |
 
 Loose pieces with 24 corners, which is how Hand Tools makes them, and what lies in beds and buckets travel by themselves. Use `Hauls` for what your

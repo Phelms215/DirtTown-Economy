@@ -70,7 +70,7 @@ bool Company::Sell(const std::string& id, double part) {
 bool Company::Place(const std::string& id, const std::string& map) {
     Asset* a = Get(id);
     if (!a || a->where != Where::depot || map.empty()) return false;
-    a->where = Where::map; a->map = map;
+    a->where = Where::map; a->map = map; a->cargo.clear();
     return true;
 }
 bool Company::Depart(const std::string& id, const std::string& to, const std::string& cargo) {
@@ -263,7 +263,7 @@ void Company::See(const std::string& map, std::vector<Seen>* machines, const std
     }
 }
 bool Company::Stay(const std::string& id) { Asset* a = Get(id); if (!a || a->where != Where::road) return false; a->where = Where::map; a->to.clear(); a->cargo.clear(); return true; }
-void Company::Load_(const std::string& id, const std::string& cargo) { if (Asset* a = Get(id); a && a->where == Where::road) a->cargo = cargo; }
+void Company::Load_(const std::string& id, const std::string& cargo) { if (Asset* a = Get(id); a && (a->where == Where::road || a->where == Where::depot)) a->cargo = cargo; }
 void Company::Till(Cents amount, const std::string& why, const std::string& map) {
     if (!amount) return;
     if (!ledger.empty()) if (Entry& e = ledger.back(); e.id.rfind("till:", 0) == 0 && e.why == why && e.map == map && (e.amount < 0) == (amount < 0) && hour - e.hour < 1) { e.amount += amount; money += amount; return; }     // load after load sold: one line

@@ -215,7 +215,7 @@ static void SetDown(uintptr_t site, const double me[3], const Coming& next) {
     const std::string place = " is here, " + (ahead ? puller ? "in front of the machine it was on" : "straight ahead of your machine" : Whereabouts(site, me, at));
     if (a == &piece) { ml->Toast((a->name + place).c_str()); return; }
     unload = {}; std::string bad;
-    if (!next.depot && !a->cargo.empty()) {
+    if (!a->cargo.empty()) {
         if (!Parse(a->cargo, &unload.cargo, &bad)) ml->Log(MOD, "cargo of %s: %s", a->id.c_str(), bad.c_str());
         if (const Table* n = unload.cargo.One("notes")) for (const auto& [k, v] : n->keys) t->notes[k] = n->Text(k);
         unload.machine = m; unload.when = ticks + 90;             // it has to stand before its load is put on it
@@ -323,8 +323,11 @@ bool Home(uintptr_t site, const std::string& asset, std::string* why) {
     for (const Here& h : Standing(site)) {
         const economy::Tag* t = TagOf(h.m); if (!t || t->asset != asset) continue;
         if (ml->Controlled(site) == h.m) return no("Get out of it first");
-        const uint32_t tag = t->id; if (!game::SendBack(site, h.i, bad, sizeof bad)) { *why = *bad ? bad : "The game will not let it go"; return false; }
-        known.erase(h.m); host::Record().Remove(tag); c.ToDepot(asset); host::Changed(); return true;
+        const uint32_t tag = t->id; Data d; Frame f; Table& notes = d.Add("notes"); for (const auto& [key, v] : t->notes) notes.Set(key, v);
+        if (FrameOf(site, h, &f)) api::Take(site, TruckOf(h, f), &d);      // what is loose stays here. What other mods have mounted on it goes along
+        int now = -1; for (const Here& k : Standing(site)) if (k.m == h.m) now = k.i;
+        if (now < 0 || !game::SendBack(site, now, bad, sizeof bad)) { unload.cargo = d; unload.machine = h.m; unload.when = ticks + 1; *why = *bad ? bad : "The game will not let it go"; return false; }
+        known.erase(h.m); host::Record().Remove(tag); c.ToDepot(asset); c.Load_(asset, Write(d)); host::Changed(); return true;
     }
     return no("It is not on this map");
 }

@@ -99,7 +99,7 @@ public:
     bool Arrive(const std::string& id, std::string* cargo);        // cargo is handed over once
     bool ToDepot(const std::string& id);
     bool Stay(const std::string& id);                              // it could not leave after all
-    void Load_(const std::string& id, const std::string& cargo);   // what it carries, while on the road
+    void Load_(const std::string& id, const std::string& cargo);   // what it carries on the road, or has mounted on it at the depot
     bool Goods(const std::string& name, Cents price, const std::string& map);     // things that are used up: paid for, not kept in the books as machines
     // What stands on the open map right now. A new one is taken from the depot if one of its sort waits there, or bought, and
     // gets its id; without the money the id stays empty. One of ours that is not there any more is at the depot.

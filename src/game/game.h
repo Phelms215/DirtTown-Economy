@@ -63,6 +63,8 @@ bool AddPiece(uintptr_t site, const Half& half, float kg, const double at[3], fl
 bool PieceOf(uintptr_t site, size_t i, Half* half, float* kg);
 size_t Rocks(uintptr_t site);
 bool RockAt(uintptr_t site, size_t i, Pose* out);
+struct Trunk { double x, z; };
+std::vector<Trunk> Trees(uintptr_t site, const double near_[3], double within);      // those that stand
 int Carried(uintptr_t site);                                     // the rock in the player's arms, or -1
 bool RemoveRock(uintptr_t site, size_t i);                       // let go of first, when carried
 }

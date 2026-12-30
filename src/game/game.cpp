@@ -294,6 +294,30 @@ bool RockAt(uintptr_t site, size_t i, Pose* out) {
     *out = p;
     return std::isfinite(p.at[0]) && std::isfinite(p.at[1]) && std::isfinite(p.at[2]);
 }
+// A tree is a body of the game's physics (Jolt, in doubles) that stands still until it is felled: marked 3 where others have 0
+static size_t TreesBody(uintptr_t site, const double at[3], double within, Trunk* out, size_t room) {
+    size_t n = 0;
+    __try {
+        const uintptr_t sys = At<uintptr_t>(At<uintptr_t>(site + B->physics + 0x28) + 0x38);
+        const uint64_t all = At<uint64_t>(sys + 0x10);
+        const uintptr_t* list = At<uintptr_t*>(sys + 0x20);
+        if (all > 200000) return 0;
+        for (uint64_t i = 0; i < all && n < room; i++) {
+            const uintptr_t b = list[i];
+            if (!b || (b & 1) || !At<uintptr_t>(b + 0x58) || At<uint32_t>(b + 0x60) != 3) continue;
+            const float *lo = &At<float>(b + 0x30), *hi = &At<float>(b + 0x40);
+            const double x = (lo[0] + hi[0]) / 2., z = (lo[2] + hi[2]) / 2.;
+            if (hi[1] - lo[1] < 2.5f || std::hypot(x - at[0], z - at[2]) > within) continue;
+            out[n++] = { x, z };
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return n;
+}
+std::vector<Trunk> Trees(uintptr_t site, const double at[3], double within) {
+    std::vector<Trunk> v(4000);
+    v.resize(B ? TreesBody(site, at, within, v.data(), v.size()) : 0);
+    return v;
+}
 int Carried(uintptr_t site) {
     if (!B) return -1;
     const int body = At<int>(site + B->carried);

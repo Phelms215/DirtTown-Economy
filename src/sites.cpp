@@ -22,6 +22,7 @@ static const std::vector<const catalog::Item*>& Stock(const Site& s) {       // 
 bool Open(const Site& s) { return (s.kind != "shop" && s.kind != "rental") || !Stock(s).empty(); }
 static void About(const catalog::Item& i) { if (!i.about.empty()) Note(i.about, paper::kInk); if (!i.needs.empty()) Note("You also need: " + i.needs); }
 static char find[64] = "";
+void Clear() { find[0] = 0; }
 static std::string opened;                                        // the one whose buttons show
 static bool Line(const catalog::Item& i, const std::string& id, const std::string& small, const std::string& right, const std::string& under) { ImGui::PushID(id.c_str()); if (ui::Ware("##w", (int)i.sort, i.title, small, right, under, opened == id)) { opened = opened == id ? "" : id; ui::Unsure(); } ImGui::PopID(); return opened == id; }
 struct Order { const catalog::Item* item = nullptr; bool hire = false, bring = false; fleet::Deal deal; };

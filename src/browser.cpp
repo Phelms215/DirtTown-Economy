@@ -21,7 +21,7 @@ void Go(const std::string& to) {
     std::string a = Clean(to); if (a.empty()) a = "start.dirt"; if (Name(a) == Host()) a = "office" + a.substr(Name(a).size()); const std::string n = Name(a);
     for (const Own& o : owned) if (o.address == n + ".dirt") { Go(o.address + a.substr(n.size())); return; }
     if (n != "office" && n != "start.dirt" && !host::Web().Find(n) && std::none_of(owned.begin(), owned.end(), [&](const Own& o) { return o.address == n; })) { if (host::Web().Find(n + ".dirt")) a = n + ".dirt" + a.substr(n.size()); else a = "start.dirt/" + ui::Trim(to.c_str()); }       // words are searched for
-    if (a == past[here]) return; past.resize(here + 1); past.push_back(a); if (past.size() > 40) past.erase(past.begin()); here = past.size() - 1; top = true; pages::Unfold();
+    sites::Clear(); if (a == past[here]) { top = true; return; } past.resize(here + 1); past.push_back(a); if (past.size() > 40) past.erase(past.begin()); here = past.size() - 1; top = true; pages::Unfold();
 }
 void Fresh() { past = { "start.dirt" }; here = 0; top = true; pages::Unfold(); }
 void Init(const MLApi* a, const char* mod) { ml = a; MOD = mod; }

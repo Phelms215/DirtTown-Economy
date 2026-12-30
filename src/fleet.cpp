@@ -120,7 +120,7 @@ static void See(uintptr_t site) {
     for (uint32_t id : old) record.Remove(id);
     first = false;
     if (!c.Founded()) return;
-    const Cents had = c.Money(); const std::string before = c.Save(); int refused = -1; uint32_t gone_id = 0; std::string what;
+    const Cents had = c.Money(); const std::vector<Asset> before = c.Fleet(); int refused = -1; uint32_t gone_id = 0; std::string what;
     std::vector<Seen> seen; std::vector<size_t> of;
     for (size_t i = 0; i < here.size(); i++) {
         economy::Tag* t = TagOf(here[i].m); const std::string asset = t->asset; const bool paid = t->paid;
@@ -139,7 +139,7 @@ static void See(uintptr_t site) {
     for (size_t k = 0; k < seen.size(); k++) if (seen[k].id.empty()) { refused = here[of[k]].i; gone_id = 0; what = seen[k].name + (seen[k].parks && c.Parked() >= c.Spaces() ? ": no space in the garage" : ": the company cannot pay for that"); } else { economy::Tag* t = TagOf(here[of[k]].m); t->asset = seen[k].id; t->paid = true; }
     if (refused >= 0) { for (const Here& h : here) if (h.i == refused && gone_id) Loads(site, h, nullptr); const bool gone = game::SendBack(site, refused, why, sizeof why); if (!what.empty()) ml->Toast(what.c_str()); if (!gone) ml->Log(MOD, "the game would not take away %s: %s", what.c_str(), why); if (gone && gone_id) record.Remove(gone_id); }     // one at a time: the numbers of the others may have moved
     if (c.Money() < had) ml->Toast(("Bought for " + Dollars(had - c.Money())).c_str());
-    if (c.Save() != before) host::Changed();
+    if (c.Money() != had || c.Fleet() != before) host::Changed();      // nothing else of the company changes in here
 }
 void Saved() {                                                    // only now has it truly arrived: before, a map left without saving would lose it
     Company& c = host::Company();
@@ -149,6 +149,12 @@ void Saved() {                                                    // only now ha
 // ---- arriving
 // Room for what covers e (across from, to, along from, to), near `me` and at the start at least that far from it: level enough, inside the site, clear of machines, rocks and trees.
 static std::vector<game::Trunk> trees;                             // round the place, looked up once for each delivery
+struct Stand { double x, z, r; int i; uintptr_t m; }; static std::vector<Stand> stands; static std::vector<std::pair<double, double>> rocks;      // the machines and the loose rocks, once as well: a thousand places may be tried
+static void LookRound(uintptr_t site) {
+    stands.clear(); rocks.clear(); double p[3]; Pose r;
+    for (size_t i = 0; i < game::Machines(site); i++) if (const uintptr_t m = game::Machine(site, i); m && game::Where(m, p)) stands.push_back({ p[0], p[2], std::clamp(game::Radius(site, i), 1.f, 9.f) + .3, (int)i, m });
+    for (size_t i = 0; i < game::Rocks(site); i++) if (game::RockAt(site, i, &r)) rocks.push_back({ r.at[0], r.at[2] });
+}
 static float way_out = 0;                                          // m that stay free in front of it as well: for the truck that tows it, or to drive off
 static bool Fits(uintptr_t site, const double me[3], const float e[4], int self, double x, double z, double t, double near_me, float* top, uintptr_t in = 0) {      // in: the machine it is laid in front of
     const double s = std::sin(t), c = std::cos(t); float lo = 1e9f, hi = -1e9f; const float len = std::max(e[1] - e[0], e[3] - e[2]);
@@ -158,8 +164,9 @@ static bool Fits(uintptr_t site, const double me[3], const float e[4], int self,
     if (!Clear(me[0], me[2], near_me)) return false;
     auto Out = [&](double px, double pz, double r) { const double dx = px - x, dz = pz - z, a = dx * c - dz * s, b = dx * s + dz * c; return std::hypot(a - std::clamp(a, (double)e[0], (double)e[1]), b - std::clamp(b, (double)e[2], (double)e[3] + way_out)) > r; };      // clear of that too
     for (const game::Trunk& k : trees) if (!Out(k.x, k.z, .7)) return false;
-    for (size_t i = 0; i < game::Machines(site); i++) { double p[3]; const uintptr_t m = game::Machine(site, i); if ((int)i != self && m && m != in && game::Where(m, p) && !Out(p[0], p[2], std::clamp(game::Radius(site, i), 1.f, 9.f) + .3)) return false; }
-    for (size_t i = 0; i < game::Rocks(site); i++) { Pose p; if (game::RockAt(site, i, &p) && !Clear(p.at[0], p.at[2], .5)) return false; }
+    for (const Stand& k : stands) if (k.i != self && k.m != in && !Out(k.x, k.z, k.r)) return false;
+    const double reach = std::hypot(std::max(std::fabs(e[0]), std::fabs(e[1])), std::max(std::fabs(e[2]), std::fabs(e[3]))) + .6;
+    for (const auto& [px, pz] : rocks) if ((px - x) * (px - x) + (pz - z) * (pz - z) < reach * reach && !Clear(px, pz, .5)) return false;
     *top = hi; return true;
 }
 static bool Room(uintptr_t site, const double me[3], const float cover[4], int self, double at[3], float* yaw, float start, const float* facing = nullptr) {      // facing: something one can lift, set down close by and that way first
@@ -201,7 +208,7 @@ static void SetDown(uintptr_t site, const double me[3], const Coming& next) {
     float e[4] = {}, yaw = 0; const float r = std::clamp(game::Radius(site, (size_t)i), 2.f, 12.f); if (!game::Footprint(site, (size_t)i, e)) e[0] = e[2] = -r, e[1] = e[3] = r;
     float h_ = 0, look = 0, down = 0, front = 0; const bool small = a == &piece && it && it->kg > 0 && it->kg < 700 && !Parks(*it) && !garage && game::Look(site, &h_, &look, &down); if (small) front = -look - 3.1415927f;      // what the camera sees
     uintptr_t puller = 0; if (!next.depot) if (const std::string on = Carrier(*a); !on.empty()) for (const Here& k : Standing(site)) if (const economy::Tag* t = TagOf(k.m); t && t->asset == on) puller = k.m;
-    way_out = 0; trees = game::Trees(site, me, 95);
+    way_out = 0; LookRound(site); trees = game::Trees(site, me, 95);
     if (garage) { const auto more = game::Trees(site, from, 95); trees.insert(trees.end(), more.begin(), more.end()); }
     const bool ahead = it && it->sort == catalog::Sort::attachment && Ahead(site, puller ? puller : ml->Controlled(site), e, i, at, &yaw);
     way_out = it && it->sort == catalog::Sort::trailer ? 11.f : it && Parks(*it) ? 4.f : 0.f;

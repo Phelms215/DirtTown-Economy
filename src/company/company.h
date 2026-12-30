@@ -22,6 +22,7 @@ struct Asset {
     double hours = 0;                                              // rented hours not billed yet
     bool parks = false;                                            // a vehicle or trailer: an owned one takes a space
     std::string cargo;                                             // what it carries on the road, as text only its mod reads
+    bool operator==(const Asset&) const = default;
 };
 
 struct Seen { std::string id, item, name; bool free = false, parks = false; Cents paid = -1; };    // a machine on the open map; id: which of ours, "" for a new one. paid: what the game's own shop has taken for it already

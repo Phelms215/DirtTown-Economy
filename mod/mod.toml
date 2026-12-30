@@ -25,3 +25,8 @@ help = "Shows and hides the key list at the right edge of the screen."
 name = "mark"
 default = "U"
 help = "While you mark an area of your headquarters: sets a corner where you stand."
+
+[[setting]]
+name = "write how long it takes into the log"
+default = "no"
+help = "yes: for finding out what makes the game stutter."

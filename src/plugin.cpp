@@ -9,7 +9,10 @@
 #include "mods.h"
 #include "screen.h"
 #include "start.h"
+#include <algorithm>
 #include <cstring>
+#include <map>
+#include <string>
 
 using host::MOD;
 static const MLApi* ml;
@@ -23,9 +26,25 @@ static void Off(uintptr_t site) {
     MLCard c{}; c.title = "Economy is off"; c.state = trouble; c.hint = hint; ml->Card(&c);
 }
 
+// How long one round of ours takes, in the log for every 600 of them when the setting for it is on
+static bool timed = false;
+struct Clock {
+    const char* of; double sum = 0, most = 0; int n = 0; LARGE_INTEGER from{}, lap{};
+    std::map<std::string, double> parts{};                         // the longest each took in one round
+    static double Since(LARGE_INTEGER then) { LARGE_INTEGER to, per; QueryPerformanceCounter(&to); QueryPerformanceFrequency(&per); return 1000. * (double)(to.QuadPart - then.QuadPart) / (double)per.QuadPart; }
+    void Start() { QueryPerformanceCounter(&from); lap = from; }
+    void Lap(const char* part) { if (timed) { double& longest = parts[part]; longest = std::max(longest, Since(lap)); QueryPerformanceCounter(&lap); } }
+    void Stop() {
+        if (!timed) return; const double ms = Since(from); sum += ms; most = std::max(most, ms); if (++n < 600) return;
+        std::string slow; char s[64]; for (const auto& [part, longest] : parts) if (longest > .3) { snprintf(s, sizeof s, ", %s %.1f", part.c_str(), longest); slow += s; }
+        ml->Log(MOD, "%s: %.3f ms on average, %.3f at most%s", of, sum / n, most, slow.c_str()); sum = most = 0; n = 0; parts.clear();
+    }
+};
+static Clock tick_clock{ "tick" }, draw_clock{ "draw" }, window_clock{ "window" };
+
 static bool Shared() { int player = 0; return ml->Session(&player) != 0; }
-static void Frame(uintptr_t site) { if (site && hosted && !Shared()) screen::Frame(site); }
-static void Draw(uintptr_t site) { if (hosted && !shared && site == open_site) hq::Draw(site); }
+static void Frame(uintptr_t site) { if (!site || !hosted || Shared()) return; window_clock.Start(); screen::Frame(site); window_clock.Stop(); }
+static void Draw(uintptr_t site) { if (!hosted || shared || site != open_site) return; draw_clock.Start(); hq::Draw(site); draw_clock.Stop(); }
 static void Tick(uintptr_t site) {
     static bool met = false; if (!met) {
         met = true; host::Meet();
@@ -36,8 +55,10 @@ static void Tick(uintptr_t site) {
     shared = Shared(); if (shared) { static bool said = false; game::TillBack(site); if (!said) { said = true; ml->Toast("Economy does nothing in multiplayer"); ml->Log(MOD, "it does nothing in multiplayer"); } return; }
     if (!hosted && ++ticks == 60) { hosted = true; host::Site(site); fleet::Site(); hq::Site(); screen::Site(); }      // by now a new map has its names
     if (!hosted) return;
-    host::Tick(site); screen::Tick(); help::Tick(); double me[3];
-    if (ml->PlayerPos(site, me) && !host::Map().empty()) { fleet::Tick(site, me); hq::Tick(site, me); }
+    static unsigned n = 0; if (char s[16]; n++ % 60 == 0) timed = ml->Setting(MOD, "write how long it takes into the log", s, sizeof s) && s[0] == 'y';
+    tick_clock.Start(); host::Tick(site); tick_clock.Lap("host"); screen::Tick(); tick_clock.Lap("screen"); help::Tick(); tick_clock.Lap("help"); double me[3];
+    if (ml->PlayerPos(site, me) && !host::Map().empty()) { fleet::Tick(site, me); tick_clock.Lap("fleet"); hq::Tick(site, me); tick_clock.Lap("hq"); }
+    tick_clock.Stop();
 }
 
 static std::string Folder(HINSTANCE h) {

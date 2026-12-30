@@ -62,7 +62,11 @@ int main() {
 
     // contracts
     Contract k; Parse(STORM, &d, &why); Check("a contract with a site of its own reads", ReadContract(d, &k, &why) && k.pays == 400000 && k.goals[1].most);
-    Check("it is offered once", c.Offer(k) && !c.Offer(k)); const Cents had = c.Money(); const double name = c.reputation;
+    Check("it is offered once", c.Offer(k) && !c.Offer(k));
+    { Company n; Contract o = k, late = k; n.Found("N", "valley", 1000000); n.Offer(o); late.text = "new text"; late.mods = { "Lines & Power" }; n.Offer(late);
+      Check("an offer that is not signed follows the mod's file", n.Contracts().size() == 1 && n.Contracts()[0].text == "new text" && n.Contracts()[0].mods.size() == 1);
+      Contract worked = k; worked.text = "newer"; Company m; m.Found("M", "valley", 1000000); m.Offer(k); std::string y; const bool signed_ = m.Accept(k.id, &y); m.Offer(worked);
+      Check("one that is signed does not change", signed_ && m.Contracts()[0].text != "newer" && m.Contracts()[0].stage == Stage::active); } const Cents had = c.Money(); const double name = c.reputation;
     Check("accepting pays the advance", c.Accept("storm_1", &why) && c.Money() == had + 50000); Check("unfinished work is not paid", !c.Finish("storm_1", &why) && c.Money() == had + 50000);
     c.Pass("valley", 2); c.Pass("home", 20); Check("its time stands still while you are away", c.Active("valley")->worked == 2); c.Pass("valley", 2);
     c.Measure("valley", "outage", 1); c.Measure("valley", "poles", 1); Check("both goals count", !c.Finish("storm_1", &why)); c.Measure("valley", "outage", 0);

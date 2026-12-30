@@ -99,7 +99,11 @@ const Contract* Company::Active(const std::string& map) const {
     return nullptr;
 }
 bool Company::Offer(const Contract& c) {
-    if (c.id.empty() || Job(c.id)) return false;
+    if (c.id.empty()) return false;
+    if (Contract* old = Job(c.id)) {                               // not signed yet: it says what the mod's file says now. One that was won in bidding is a deal already
+        if (old->stage == Stage::offered && old->winner.empty()) { *old = c; old->stage = Stage::offered; old->worked = 0; }
+        return false;
+    }
     contracts.push_back(c); contracts.back().stage = Stage::offered; contracts.back().worked = 0;
     return true;
 }

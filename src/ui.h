@@ -27,6 +27,7 @@ void Text(ImFont* f, float size, const std::string& t, ImU32 c = paper::kInk);
 void Row(const std::string& left, const std::string& right, ImU32 c = paper::kInk);      // left, dots, right
 bool Pick(const char* id, const std::string& left, const std::string& right, bool open, ImU32 c = paper::kInk);      // such a line that opens
 void Note(const std::string& t, ImU32 c = paper::kMuted);          // wrapped by words
+void Keep(char* text, size_t n);                                    // after a text field: a window of another mod that opens at a letter one types does not get the keyboard
 bool Field(const char* id, char* text, size_t n, const char* hint);
 bool Button(const std::string& t, bool strong = false);
 bool Sure(const std::string& id, const std::string& t, const std::string& really);       // needs a second click. True on that

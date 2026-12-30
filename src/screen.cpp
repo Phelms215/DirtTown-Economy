@@ -42,6 +42,7 @@ void Open(const std::string& address) { if (host::Map().empty() || !host::Compan
 void Frame(uintptr_t site) {
     MLImGui g; const bool station = GetTickCount64() - asked < 300; if (!station && !open) { help::Frame(); hq::Frame(); return; } if (!ml->ImGui(&g)) return;
     if (host::Map().empty()) { if (open) Show(false); return; }
+    ImGui::SetNextFrameWantCaptureKeyboard(true);                  // or a word one types works the game and other mods as well
     paper::Begin(g); const float k = paper::S(); const ImVec2 all = ImGui::GetIO().DisplaySize; constexpr ImGuiWindowFlags FLAGS = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
     if (station && fittings) {                                    // the game's own board, for paint and fittings, with a way back
         ImGui::SetNextWindowPos(ImVec2(all.x * .5f, 34 * k), ImGuiCond_Always, ImVec2(.5f, 0)); ImGui::SetNextWindowSize(ImVec2(300 * k, 0));

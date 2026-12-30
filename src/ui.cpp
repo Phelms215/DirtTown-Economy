@@ -1,5 +1,7 @@
 #include "ui.h"
+#include "imgui_internal.h"
 #include <algorithm>
+#include <cstring>
 
 namespace ui {
 Style::Style() : was(ImGui::GetStyle()) {
@@ -103,9 +105,18 @@ void Note(const std::string& t, ImU32 c) {                         // the game s
     }
     ImGui::TextUnformatted(line.c_str()); ImGui::PopStyleColor();
 }
+void Keep(char* text, size_t n) {
+    ImGuiContext& g = *ImGui::GetCurrentContext(); static ImGuiID typing = 0; static int when = 0; static bool back = false; const ImGuiID id = ImGui::GetItemID();
+    if (ImGui::IsItemActive()) { if (back) if (ImGuiInputTextState* s = ImGui::GetInputTextState(id)) s->ReloadUserBufAndMoveToEnd(); back = false; typing = id; when = g.FrameCount; return; }
+    if (typing != id || when != g.FrameCount - 1) return;
+    typing = 0; ImGuiWindow* ours = ImGui::GetCurrentWindow()->RootWindow;
+    if (!g.NavWindow || g.NavWindow->RootWindow == ours || ImGui::IsMouseClicked(0) || ImGui::IsMouseClicked(1)) return;
+    for (const ImWchar c : g.IO.InputQueueCharacters) if (const size_t at = strlen(text); c >= 32 && c < 127 && at + 1 < n) { text[at] = (char)c; text[at + 1] = 0; }      // the letter that did it
+    ImGui::FocusWindow(ours); ImGui::ActivateItemByID(id); g.NavNextActivateFlags = ImGuiActivateFlags_PreferInput | ImGuiActivateFlags_TryToPreserveState; back = true;
+}
 bool Field(const char* id, char* text, size_t n, const char* hint) {
     ImGui::PushStyleColor(ImGuiCol_FrameBg, look.paper ? paper::Col(look.ink, .08f) : look.panel); ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, paper::Col(look.ink, .25f)); ImGui::SetNextItemWidth(-1);
-    paper::Font f(paper::fMonoBold, 18); const bool c = ImGui::InputTextWithHint(id, hint, text, n); ImGui::PopStyleColor(2); return c;
+    paper::Font f(paper::fMonoBold, 18); const bool c = ImGui::InputTextWithHint(id, hint, text, n); Keep(text, n); ImGui::PopStyleColor(2); return c;
 }
 bool Button(const std::string& t, bool strong) { return Press(t, ImVec2(0, 0), strong); }
 static std::string sure;

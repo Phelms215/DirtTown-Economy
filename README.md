@@ -18,7 +18,7 @@ Made for Dirt Town 0.2.0 (`8bc760ee0dcf`). On another version Economy stays off 
 |---|---|
 | `F2` | opens and closes your company's window |
 | `F3` | shows and hides the key list at the right edge of the screen |
-| `G` | while you mark an area of your headquarters: sets a corner where you stand |
+| `U` | while you mark an area of your headquarters: sets a corner where you stand |
 
 They are in `mod_configs\economy.ini` in the game's folder. The window has a **Help** page under your office.
 

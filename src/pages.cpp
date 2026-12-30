@@ -32,7 +32,11 @@ static std::vector<int> Ours(const game::SiteRow& r) {             // the compan
     for (size_t i = 0; i < r.saves.size(); i++) if (host::Mine(r.saves[i].file)) { std::error_code e; const std::string& f = r.saves[i].file; const auto t = fs::last_write_time(fs::path(std::u8string(f.begin(), f.end())), e); v.push_back({ e ? fs::file_time_type{} : t, (int)i }); }
     std::sort(v.rbegin(), v.rend()); std::vector<int> out; for (const auto& p : v) out.push_back(p.second); return out;
 }
-static void Go(const Where& w, int site, int save) { host::Chose(true); *w.go = { save < 0 ? game::Choice::NEW : game::Choice::LOAD, site, std::max(0, save) }; }
+static void Closed(bool on_maps) {                                // the game drops back to the start screen without a word
+    if (host::Shut().empty()) return;
+    Note("The game did not open your save of " + host::Shut() + ". That happens when a mod that changes this map was added, updated or removed since. Put the mods back as they were to go on with it" + (on_maps ? ", or start the map over below." : ". Or start the map over under Maps."), paper::kRed); ui::Gap();
+}
+static void Go(const Where& w, int site, int save) { host::Chose(true, save < 0 ? "" : (*w.rows)[(size_t)site].title); *w.go = { save < 0 ? game::Choice::NEW : game::Choice::LOAD, site, std::max(0, save) }; }
 void Visit(const Where& w, const std::string& map, const char* word) {      // to where one left off there, or afresh
     int i = 0; const game::SiteRow* r = RowOf(w, map, &i); if (!r) { Note("That map is not installed."); return; }
     const auto mine = Ours(*r); if (Button(word, true)) Go(w, i, mine.empty() ? -1 : mine[0]);
@@ -60,6 +64,7 @@ bool Founding(const Where& w) {
 }
 
 static void Overview(const Where& w) {
+    if (w.rows) Closed(false);
     economy::Company& c = host::Company();
     Row("Money", Dollars(c.Money()), c.Money() < 0 ? paper::kRed : paper::kInk); if (c.Owed()) Row("Owed to banks", Dollars(c.Owed()), paper::kRed);
     Row("Reputation", Count(c.reputation)); Row("Home map", host::MapName(c.home)); Row("Time worked", "day " + Count(std::floor(c.hour / DAY) + 1) + ", " + Hours(std::fmod(c.hour, DAY)));
@@ -79,7 +84,7 @@ static void Overview(const Where& w) {
 }
 
 static void Maps(const Where& w) {
-    static char find[48] = ""; economy::Company& c = host::Company(); ui::Field("##find", find, sizeof find, "Search the maps"); std::vector<std::pair<int, int>> order;      // home, then where it has saves, then the rest
+    static char find[48] = ""; economy::Company& c = host::Company(); Closed(true); ui::Field("##find", find, sizeof find, "Search the maps"); std::vector<std::pair<int, int>> order;      // home, then where it has saves, then the rest
     for (size_t i = 0; i < w.rows->size(); i++) { const auto& r = (*w.rows)[i]; if (ui::Has(r.title + " " + r.by, find)) order.push_back({ host::MapId(r.title) == c.home ? 0 : Ours(r).empty() ? 2 : 1, (int)i }); }
     std::stable_sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     for (const auto& [rank, i] : order) {

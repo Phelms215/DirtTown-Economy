@@ -125,7 +125,7 @@ material = 55                   # what one costs to build, for the hint on the s
 
 ## Counting
 A goal's `metric` is a word that some mod counts. The mod says so once with `Counts("pad_m2")`, and then `Measure("pad_m2", 18)` whenever it changes,
-and after a map opens. Economy counts nothing itself. Its own contracts use `pad_m2` and `curb_forms` (Concrete & Asphalt), `poles`, `line_m` and
+and after a map opens. Economy counts nothing itself. Its own contracts use `pad_m2` (Concrete & Asphalt), `poles`, `line_m` and
 `broken` (Power).
 
 ## Contracts

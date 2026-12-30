@@ -25,5 +25,5 @@ int main() {
         std::string t; Data x; Contract o; const bool ok = ReadFile(e.path().string(), &t) && Parse(t, &x, &why) && ReadContract(x, &o, &why); if (!ok) printf("%s: %s\n", e.path().c_str(), why.c_str()); n++;
         Check("our contracts read, and name their mods", ok && !o.mods.empty() && !Company().Lacks(o).empty());
     }
-    Check("there are three, none of a flood", n == 3); return Done();
+    Check("there are two, none of a flood", n == 2); return Done();
 }

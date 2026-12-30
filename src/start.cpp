@@ -27,7 +27,7 @@ static void List() {
     }
     if (ui::Button("Found a company", firms.empty())) founding = true;
     ImGui::SameLine(); if (ui::Button("Play without a company")) { plain = true; host::Exit(); }
-    ui::Note("That is the game's own menu, with your own money. A save that belongs to a company still opens with that company. The files of a company you close are kept in the folder economy\\companies\\.closed of your Dirt Town profile.");
+    ui::Note("That is the game's own menu, with your own money. A save that belongs to a company still opens with that company. A company you close down leaves this list for good.");
     if (!enter.empty() && host::Enter(enter)) browser::Fresh();
     if (!close.empty()) { if (!host::Close(close)) pages::Say("Its folder could not be moved"); firms = host::Firms(); }
 }
@@ -35,7 +35,7 @@ static void Frame(const std::vector<game::SiteRow>& rows, bool* cover, game::Cho
     MLImGui g; if (GetModuleHandleA("infra_core.dll") || !game::MenuImGui(&g)) return;      // the old Core has the same screen
     const ULONGLONG t = GetTickCount64(); if (t - last > 1000) {  // the start screen has just come up
         std::string any; for (const auto& r : rows) for (const auto& s : r.saves) if (any.empty()) any = s.file;
-        host::Root(any); host::Adopt(rows); firms = host::Firms(); founding = false; ui::Unsure();
+        host::AtStart(); host::Root(any); host::Adopt(rows); firms = host::Firms(); founding = false; ui::Unsure();
     }
     last = t; paper::Begin(g); ui::Style style; const float k = paper::S(); const ImVec2 all = ImGui::GetIO().DisplaySize;
     constexpr ImGuiWindowFlags FLAGS = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;

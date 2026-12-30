@@ -55,8 +55,8 @@ static bool FrameOf(uintptr_t site, const Here& h, Frame* f) {
 }
 static bool On(const Frame& f, const double at[3], double* x, double* z) { const double dx = at[0] - f.at[0], dz = at[2] - f.at[2]; *x = dx * f.c - dz * f.s; *z = dx * f.s + dz * f.c; return *x >= f.e[0] && *x <= f.e[1] && *z >= f.e[2] && *z <= f.e[3]; }
 static EconomyTruck TruckOf(const Here& h, const Frame& f) { EconomyTruck t{}; t.machine = h.m; t.tag = known.count(h.m) ? known[h.m] : 0; for (int k = 0; k < 3; k++) t.at[k] = h.at[k]; t.yaw = f.yaw; for (int k = 0; k < 4; k++) t.covers[k] = f.e[k]; return t; }
-static void Loads(uintptr_t site, const Here& h, Data* out) {     // takes them off the map. out: null when it was sold or belongs to another save, then its load goes with it
-    Frame f; if (!FrameOf(site, h, &f)) return; double x, z;
+static void Loads(uintptr_t site, const Here& h, Frame f, Data* out) {     // takes them off the map. out: null when it was sold or belongs to another save, then its load goes with it
+    double x, z;
     if (const HandToolsApi* hand = host::HandTools()) {           // before the loose pieces: to the game a wheelbarrow is one of those
         std::vector<HandBarrow> all(256); all.resize((size_t)std::clamp(hand->Barrows(all.data(), 256), 0, 256));
         for (const HandBarrow& b : all) if (On(f, b.at, &x, &z) && b.at[1] - game::Ground(site, (float)b.at[0], (float)b.at[2]) > .7 && hand->RemoveBarrow(site, b.id) && out)      // its own middle is 33 cm up
@@ -69,6 +69,7 @@ static void Loads(uintptr_t site, const Here& h, Data* out) {     // takes them 
         if (game::RemoveRock(site, i) && out) out->Add("loose").Set("w", half.x).Set("h", half.y).Set("l", half.z).Set("kg", kg).Set("x", x).Set("y", p.at[1] - h.at[1]).Set("z", z).Set("yaw", std::atan2(p.z[0], p.z[2]) - f.yaw);
     }
 }
+static void Loads(uintptr_t site, const Here& h, Data* out) { Frame f; if (FrameOf(site, h, &f)) Loads(site, h, f, out); }
 static void Beds(uintptr_t site, const Here& h, Data* out) {
     int n = 0; for (size_t b = 0; b < game::Beds(site); b++) if (game::BedOwner(site, b) == h.m) { Bed bed; if (game::ReadBed(site, b, &bed) && Volume(bed) > .0005) { Table& t = out->Add("bed").Set("n", n); economy::Write(bed, [&](int m) { return game::MaterialName(site, m); }, &t); } n++; }
 }
@@ -147,18 +148,31 @@ void Saved() {                                                    // only now ha
 
 // ---- arriving
 // Room for what covers e (across from, to, along from, to), near `me` and at the start at least that far from it: level enough, inside the site, clear of machines and rocks.
+static bool Fits(uintptr_t site, const double me[3], const float e[4], int self, double x, double z, double t, double near_me, float* top, uintptr_t in = 0) {      // in: the machine it is laid in front of
+    const double s = std::sin(t), c = std::cos(t); float lo = 1e9f, hi = -1e9f; const float len = std::max(e[1] - e[0], e[3] - e[2]);
+    for (int q = 0; q < 45; q++) { const double a = e[0] + (e[1] - e[0]) * (q % 5) / 4, b = e[2] + (e[3] - e[2]) * (q / 5) / 8; const float g = game::Ground(site, (float)(x + a * c + b * s), (float)(z - a * s + b * c)); if (!std::isfinite(g)) return false; lo = std::fmin(lo, g); hi = std::fmax(hi, g); }
+    if (hi - lo > .1f * len + .15f) return false;                 // a nose inside a slope is pushed through the ground
+    auto Clear = [&](double px, double pz, double r) { const double dx = px - x, dz = pz - z, a = dx * c - dz * s, b = dx * s + dz * c; return std::hypot(a - std::clamp(a, (double)e[0], (double)e[1]), b - std::clamp(b, (double)e[2], (double)e[3])) > r; };
+    if (!Clear(me[0], me[2], near_me)) return false;
+    for (size_t i = 0; i < game::Machines(site); i++) { double p[3]; const uintptr_t m = game::Machine(site, i); if ((int)i != self && m && m != in && game::Where(m, p) && !Clear(p[0], p[2], std::clamp(game::Radius(site, i), 1.f, 9.f) + .3)) return false; }
+    for (size_t i = 0; i < game::Rocks(site); i++) { Pose p; if (game::RockAt(site, i, &p) && !Clear(p.at[0], p.at[2], .5)) return false; }
+    *top = hi; return true;
+}
 static bool Room(uintptr_t site, const double me[3], const float cover[4], int self, double at[3], float* yaw, float start, const float* facing = nullptr) {      // facing: something one can lift, set down close by and that way first
-    const float pad = facing ? .2f : .4f, half = facing ? .3f : 1, e[4] = { std::min(cover[0], -half) - pad, std::max(cover[1], half) + pad, std::min(cover[2], -half) - pad, std::max(cover[3], half) + pad }, len = std::max(e[1] - e[0], e[3] - e[2]);
+    const float pad = facing ? .2f : .4f, half = facing ? .3f : 1, e[4] = { std::min(cover[0], -half) - pad, std::max(cover[1], half) + pad, std::min(cover[2], -half) - pad, std::max(cover[3], half) + pad };
     for (float away = start; away < start + 70; away += facing ? .7f : 3) for (int k = 0; k < 16; k++) for (int turn = 0; turn < 4; turn++) {
-        const double way = facing ? *facing + (k % 2 ? 1 : -1) * ((k + 1) / 2) * .3927 : k * .3927, x = me[0] + away * std::sin(way), z = me[2] + away * std::cos(way), t = turn * .785398, s = std::sin(t), c = std::cos(t); float lo = 1e9f, hi = -1e9f; bool ok = true;
-        for (int q = 0; ok && q < 45; q++) { const double a = e[0] + (e[1] - e[0]) * (q % 5) / 4, b = e[2] + (e[3] - e[2]) * (q / 5) / 8; const float g = game::Ground(site, (float)(x + a * c + b * s), (float)(z - a * s + b * c)); ok = std::isfinite(g); lo = std::fmin(lo, g); hi = std::fmax(hi, g); }
-        if (!ok || hi - lo > .1f * len + .15f) continue;          // a nose inside a slope is pushed through the ground
-        auto Clear = [&](double px, double pz, double r) { const double dx = px - x, dz = pz - z, a = dx * c - dz * s, b = dx * s + dz * c; return std::hypot(a - std::clamp(a, (double)e[0], (double)e[1]), b - std::clamp(b, (double)e[2], (double)e[3])) > r; };
-        ok = Clear(me[0], me[2], facing ? .9 : start == 0 ? 1.5 : 7);      // not over the player, nor over the camera behind
-        for (size_t i = 0; ok && i < game::Machines(site); i++) { double p[3]; const uintptr_t m = game::Machine(site, i); if ((int)i != self && m && game::Where(m, p)) ok = Clear(p[0], p[2], std::clamp(game::Radius(site, i), 1.f, 9.f) + .3); }
-        for (size_t i = 0; ok && i < game::Rocks(site); i++) { Pose p; if (game::RockAt(site, i, &p)) ok = Clear(p.at[0], p.at[2], .5); }
-        if (ok) { at[0] = x; at[1] = hi; at[2] = z; *yaw = (float)t; return true; }
+        const double way = facing ? *facing + (k % 2 ? 1 : -1) * ((k + 1) / 2) * .3927 : k * .3927, x = me[0] + away * std::sin(way), z = me[2] + away * std::cos(way), t = turn * .785398; float top;
+        if (Fits(site, me, e, self, x, z, t, facing ? .9 : start == 0 ? 1.5 : 7, &top)) { at[0] = x; at[1] = top; at[2] = z; *yaw = (float)t; return true; }      // not over the player, nor over the camera behind
     }
+    return false;
+}
+// What goes on a machine: straight ahead of that one and turned the same way, so that one only has to drive up to it.
+static bool Ahead(uintptr_t site, uintptr_t in, const float cover[4], int self, double at[3], float* yaw) {
+    double me[3]; float own[4], top; if (!in || !game::Where(in, me)) return false;
+    size_t i = 0; while (i < game::Machines(site) && game::Machine(site, i) != in) i++;
+    if (i >= game::Machines(site) || !game::Yaw(site, i, yaw) || !game::Footprint(site, i, own)) return false;
+    const float e[4] = { cover[0] - .3f, cover[1] + .3f, cover[2] - .3f, cover[3] + .3f };
+    for (float gap = 2; gap < 8; gap += .5f) { const double away = own[3] - cover[2] + gap, x = me[0] + away * std::sin(*yaw), z = me[2] + away * std::cos(*yaw); if (Fits(site, me, e, self, x, z, *yaw, 0, &top, in)) { at[0] = x; at[1] = top; at[2] = z; return true; } }
     return false;
 }
 static std::string Whereabouts(uintptr_t site, const double me[3], const double at[3]) {      // "4 m in front of you", as the camera looks
@@ -166,6 +180,7 @@ static std::string Whereabouts(uintptr_t site, const double me[3], const double 
     if (game::Look(site, &y, &look, &down)) { const double d = std::remainder(std::atan2(at[0] - me[0], at[2] - me[2]) + look + 3.14159265, 6.28318531); side = std::fabs(d) < .8 ? "in front of you" : std::fabs(d) > 2.35 ? "behind you" : d > 0 ? "to your left" : "to your right"; }
     snprintf(t, sizeof t, "%.0f m %s", far_, side); return t;
 }
+static std::string Carrier(const Asset& a) { Data d; std::string bad; const Table* t = !a.cargo.empty() && Parse(a.cargo, &d, &bad) ? d.One("on") : nullptr; return t ? t->Text("asset") : ""; }      // what it was hitched to when it left
 static void SetDown(uintptr_t site, const double me[3], const Coming& next) {
     Company& c = host::Company(); const Asset* a = c.Find(next.asset); Asset piece; if (!a) { if (next.item.empty()) return; piece.item = next.item; piece.name = NameOf(next.item); a = &piece; }
     const catalog::Item* it = catalog::Find(a->item); const Cents fee = !it ? 0 : a == &piece ? host::Cost(it->id) : next.depot && !host::AtHome() ? catalog::Freight(*it) : 0;
@@ -181,12 +196,14 @@ static void SetDown(uintptr_t site, const double me[3], const Coming& next) {
     }
     float e[4] = {}, yaw = 0; const float r = std::clamp(game::Radius(site, (size_t)i), 2.f, 12.f); if (!game::Footprint(site, (size_t)i, e)) e[0] = e[2] = -r, e[1] = e[3] = r;
     float h_ = 0, look = 0, down = 0, front = 0; const bool small = a == &piece && it && it->kg > 0 && it->kg < 700 && !Parks(*it) && !garage && game::Look(site, &h_, &look, &down); if (small) front = -look - 3.1415927f;      // what the camera sees
-    if (!(small && Room(site, me, e, i, at, &yaw, 1.8f, &front)) && (!Room(site, from, e, i, at, &yaw, garage ? 0.f : 5.f) && !Room(site, me, e, i, at, &yaw, 5))) { game::SendBack(site, i, why, sizeof why); no("no room near you"); return; }
+    uintptr_t puller = 0; if (!next.depot) if (const std::string on = Carrier(*a); !on.empty()) for (const Here& k : Standing(site)) if (const economy::Tag* t = TagOf(k.m); t && t->asset == on) puller = k.m;
+    const bool ahead = it && it->sort == catalog::Sort::attachment && Ahead(site, puller ? puller : ml->Controlled(site), e, i, at, &yaw);
+    if (!ahead && !(small && Room(site, me, e, i, at, &yaw, 1.8f, &front)) && (!Room(site, from, e, i, at, &yaw, garage ? 0.f : 5.f) && !Room(site, me, e, i, at, &yaw, 5))) { game::SendBack(site, i, why, sizeof why); no("no room near you"); return; }
     if (!game::Put(site, i, (float)at[0], (float)at[1] + .05f, (float)at[2], yaw)) { game::SendBack(site, i, why, sizeof why); no("no room near you"); return; }
     Here h{ m, i, a->item, { at[0], at[1], at[2] } }; economy::Tag* t = host::Record().Get(NewTag(h)); t->paid = true; if (a != &piece) t->asset = a->id;
     laid.push_back({ m, { at[0], at[1], at[2] }, ticks + 20, 6, yaw });
     if (fee) { c.Charge((a == &piece ? "Bought " : "Delivery of ") + a->name, fee, host::Map()); host::Changed(); }
-    const std::string place = " is here, " + Whereabouts(site, me, at);
+    const std::string place = " is here, " + (ahead ? puller ? "in front of the machine it was on" : "straight ahead of your machine" : Whereabouts(site, me, at));
     if (a == &piece) { ml->Toast((a->name + place).c_str()); return; }
     unload = {}; std::string bad;
     if (!next.depot && !a->cargo.empty()) {
@@ -229,6 +246,7 @@ void Tick(uintptr_t site, const double me[3]) {
     if (unload.machine || ticks % 60) return;
     if (coming.empty()) for (const Asset& a : host::Company().Fleet()) if (a.where == Where::road && a.to == host::Map() && !failed.count(a.id)) {
         bool here = false; for (const auto& [id, t] : host::Record().Tags()) here |= t.asset == a.id;
+        if (const Asset* on = here ? nullptr : host::Company().Find(Carrier(a)); on && on->where == Where::road && on->to == a.to && !failed.count(on->id)) { bool there = false; for (const auto& [id, t] : host::Record().Tags()) there |= t.asset == on->id; if (!there) continue; }      // that one first
         if (!here) { coming.push_back({ a.id, false, "" }); break; }
     }
     if (!coming.empty()) { const Coming next = coming.front(); coming.erase(coming.begin()); SetDown(site, me, next); }
@@ -267,6 +285,10 @@ bool Send(uintptr_t site, const std::string& asset, const std::string& to, std::
         const Asset* own = c.Find(asset); const catalog::Item* it = own ? catalog::Find(own->item) : nullptr; const Cents fee = it && to != c.home ? catalog::Freight(*it) : 0;
         if (fee > c.Money()) { *why = "Taking it there costs " + Dollars(fee); return false; }
         if (!c.Depart(asset, to, "")) return no("It cannot leave");
+        struct Hitched { Here h; Frame f; std::string asset; uint32_t tag; Data d; }; std::vector<Hitched> near_;      // the game takes away what is hitched to it as well: which that was shows afterwards
+        for (const Here& k : Standing(site)) if (const economy::Tag* o = k.m == h.m ? nullptr : TagOf(k.m); o && !o->asset.empty() && std::hypot(k.at[0] - h.at[0], k.at[2] - h.at[2]) < 40) {
+            Hitched n{ k, {}, o->asset, o->id, {} }; if (!FrameOf(site, k, &n.f)) continue; Table& notes = n.d.Add("notes"); for (const auto& [key, v] : o->notes) notes.Set(key, v); n.d.Add("on").Set("asset", asset); Beds(site, k, &n.d); near_.push_back(std::move(n));
+        }
         const uint32_t tag = t->id; const std::string cargo = Cargo(site, h, *t); c.Load_(asset, cargo);
         if (!host::Write()) { Data back; std::string bad; c.Stay(asset); Parse(cargo, &back, &bad); unload.cargo = back; unload.machine = h.m; unload.when = ticks + 1; return no("The company could not be saved, so it stays"); }     // the company knows first: if the game ends here, the map's save still has it and it is taken off there
         char bad[128]; int now = -1; for (const Here& k : Standing(site)) if (k.m == h.m) now = k.i;
@@ -276,6 +298,12 @@ bool Send(uintptr_t site, const std::string& asset, const std::string& to, std::
         }
         if (fee) { c.Charge("Transport of " + c.Find(asset)->name, fee, to); host::Changed(); }
         known.erase(h.m); host::Record().Remove(tag);
+        const std::vector<Here> left = Standing(site);
+        for (Hitched& n : near_) if (std::none_of(left.begin(), left.end(), [&](const Here& k) { return k.m == n.h.m; })) {
+            if (const Asset* a = c.Find(n.asset); a && a->where == Where::road) c.Arrive(n.asset, nullptr);
+            if (!c.Depart(n.asset, to, "")) continue;             // then it is at the depot, as anything that is gone from a map
+            Loads(site, n.h, n.f, &n.d); c.Load_(n.asset, Write(n.d)); known.erase(n.h.m); host::Record().Remove(n.tag); host::Changed();
+        }
         return true;
     }
     return no("It is not on this map");

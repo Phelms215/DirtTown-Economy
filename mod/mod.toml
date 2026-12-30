@@ -23,5 +23,5 @@ help = "Shows and hides the key list at the right edge of the screen."
 
 [[setting]]
 name = "mark"
-default = "G"
+default = "U"
 help = "While you mark an area of your headquarters: sets a corner where you stand."

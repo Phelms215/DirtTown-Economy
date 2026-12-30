@@ -42,7 +42,7 @@ hand_tools_wheelbarrow = 160
 
 [about]
 excavator = "Digs trenches, pits and slopes, and loads haulers. It takes different buckets and tools."
-large_loader = "Moves large heaps and loads haulers. It takes buckets, forks and other tools on its front."
+large_loader = "Moves large heaps and loads haulers. It comes without a bucket: choose one, or forks, under Buckets & attachments."
 dozer = "Pushes ground with its blade: for clearing a site, spreading a fill and rough levelling."
 compactor = "Rolls a fill hard and flat, so that it carries a road."
 hauler = "Carries dirt, rock and ore in its bed, also over rough ground, and tips it out."

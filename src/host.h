@@ -32,7 +32,9 @@ void Exit();
 enum Start { MODEST, LENT, PLENTY };
 bool Create(const std::string& name, const std::string& home_map, Start start, std::string* why);     // and enters it. With a map open, its save becomes the company's
 bool Close(const std::string& slug);                              // its folder is put away, not deleted
-void Chose(bool with_company);                                    // on the start screen: how the map that opens next is played
+void Chose(bool with_company, const std::string& title = "");     // on the start screen: how the map that opens next is played
+void AtStart();                                                   // the start screen has come up
+const std::string& Shut();                                        // the map whose save the game would not open just now, or ""
 bool AtHome();
 bool Mine(const std::string& save_file);
 std::string Stem(const std::string& path);

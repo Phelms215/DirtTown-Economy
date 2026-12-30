@@ -17,7 +17,7 @@ static constexpr double WORK_HOUR = 5 * 60 * 60;                  // ticks: five
 static const MLApi* ml;
 static economy::Company company; static economy::Record record;
 static std::string map, title, save, home, refused, dir, slug;     // home: the folder our files are in. dir: the company's own in it, "" for none
-static bool picked = false;
+static bool picked = false; static std::string asked, shut;
 static bool dirty = false; static unsigned ticks = 0, dirty_at = 0;
 static fs::file_time_type written;
 
@@ -271,7 +271,9 @@ bool Close(const std::string& s) {
     if (s == slug) Exit(); std::error_code e; fs::create_directories(P(home + "/companies/.closed"), e); e.clear();
     fs::rename(P(FirmDir(s)), P(home + "/companies/.closed/" + s + "-" + std::to_string((long long)fs::file_time_type::clock::now().time_since_epoch().count())), e); return !e;
 }
-void Chose(bool with) { picked = with; }
+void Chose(bool with, const std::string& t) { picked = with; asked = t; shut.clear(); }
+void AtStart() { if (picked) shut = asked; picked = false; }      // no map opened in between
+const std::string& Shut() { return shut; }
 bool Mine(const std::string& f) { return company.saves.count(Stem(f)) != 0; }
 
 void Site(uintptr_t site) {
@@ -286,7 +288,7 @@ void Site(uintptr_t site) {
     if (!n.empty() && Mine(save)) owner = slug;
     else if (!n.empty()) for (const std::string& s : Slugs()) { economy::Company c; std::string why; if (ReadFirm(FirmDir(s), &c, &why) && c.saves.count(n)) { owner = s; break; } }
     if (owner.empty() && picked) owner = slug;
-    picked = false;
+    picked = false; shut.clear();
     if (owner.empty()) { Exit(); LookAgain(); } else Enter(owner);
     if (company.Founded() && company.home != map && company.home == Guess(title)) { company.home = map; Changed(); }      // it was chosen by its title before anyone had been there
     if (company.Founded()) Claim();

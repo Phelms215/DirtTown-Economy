@@ -1,15 +1,15 @@
-# A line of poles stands on the map once this is signed. One pole is down and its wires are on the ground. The mod Power sets them up
+# A line of poles stands on the map once this is signed. One pole is down and its wires are on the ground. Lines & Power sets them up
 [contract]
 id = "economy_storm"
 name = "Repairs after the storm"
 client = "Valley Power"
 map = "valley"
-text = "The wind took down one of our poles and the wires on both sides of it. Set a new pole where the old one stood and put the wires back up. You need a bucket truck, a wood pole, insulators and wire, all from Voltline Supply."
-mods = ["Power"]
+text = "The wind took down one of our poles and the wires on both sides of it. Set a new pole where the old one stood and tie the wires on again: they are still good. You need a crane truck with an auger to dig the hole and set the pole, and a bucket to work up there. The bucket and crane truck does both. From Voltline Supply you need a wood pole, insulators and the line tools."
+mods = ["Lines & Power"]
 advance = 1500
 pays = 5500
 late_per_hour = 200
-hours = 6
+hours = 10
 reputation = 2
 
 [[goal]]

@@ -31,7 +31,7 @@ game's file and comes back when you play without a company.
 any of them by the hour. **Fleet** sends a machine to another map, with what is in its bed and what lies on it.
 
 **Work.** The map's own jobs pay the company. On **BidBoard** clients put jobs out for bids: you name a price, and so do other contractors. Economy
-brings no such jobs itself. They come with mods that build something, such as Power and Concrete & Asphalt, and three contracts in here wait for those
+brings no such jobs itself. They come with mods that build something, such as Lines & Power and Concrete & Asphalt, and three contracts in here wait for those
 two. A job says which mod it needs, and cannot be taken without it.
 
 **Headquarters.** Mark areas on your home map: a garage for more machines, a yard for cheaper building goods, an office for more contracts at once.

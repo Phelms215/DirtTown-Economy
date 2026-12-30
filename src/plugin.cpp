@@ -56,7 +56,7 @@ static void Tick(uintptr_t site) {
     if (!hosted && ++ticks == 60) { hosted = true; host::Site(site); fleet::Site(); hq::Site(); screen::Site(); }      // by now a new map has its names
     if (!hosted) return;
     static unsigned n = 0; if (char s[16]; n++ % 60 == 0) timed = ml->Setting(MOD, "write how long it takes into the log", s, sizeof s) && s[0] == 'y';
-    tick_clock.Start(); host::Tick(site); tick_clock.Lap("host"); screen::Tick(); tick_clock.Lap("screen"); help::Tick(); tick_clock.Lap("help"); double me[3];
+    tick_clock.Start(); host::Tick(site); tick_clock.Lap("host"); screen::Tick(); if (const HandToolsApi* hand = host::HandTools(); hand && hand->version >= 2 && screen::IsOpen()) hand->Rest(); tick_clock.Lap("screen"); help::Tick(); tick_clock.Lap("help"); double me[3];
     if (ml->PlayerPos(site, me) && !host::Map().empty()) { fleet::Tick(site, me); tick_clock.Lap("fleet"); hq::Tick(site, me); tick_clock.Lap("hq"); }
     tick_clock.Stop();
 }

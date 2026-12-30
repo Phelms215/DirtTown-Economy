@@ -17,12 +17,6 @@ metric = "broken"
 text = "Poles and wires still down"
 at_most = 0
 
-[[goal]]
-metric = "line_m"
-text = "Line put back up, m"
-at_least = 40
-new = true
-
 [[piece]]
 id = 1
 type = "power.pole"

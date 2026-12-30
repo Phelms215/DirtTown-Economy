@@ -127,6 +127,8 @@ material = 55                   # what one costs to build, for the hint on the s
 A goal's `metric` is a word that some mod counts. The mod says so once with `Counts("pad_m2")`, and then `Measure("pad_m2", 18)` whenever it changes,
 and after a map opens. Economy counts nothing itself. Its own contracts use `pad_m2` (Concrete & Asphalt), `poles`, `line_m`,
 `broken`, `transformers`, `powered` and `kw` (Lines & Power).
+`broken` counts the poles and lines from the contract's own `[[piece]]` list that are not standing or hanging; a new pole within 5 m counts for the old one.
+Whatever else is down on the map does not count. The others count the whole map: give their goals `new = true`.
 While it cannot be counted yet, because a site is still being set up for instance, say `Measure("poles", -1)`: no goal is met then, and `new` starts to count after it.
 
 ## Contracts

@@ -7,5 +7,5 @@ events = ["tick"]
 
 [[setting]]
 name = "set a stake"
-default = "J"
-help = "Buys a survey stake and counts it, when you are on foot."
+default = "Ctrl+J"
+help = "Buys a survey stake and counts it."

@@ -11,6 +11,7 @@
 namespace host {
 inline const char* const MOD = "economy";
 void Init(const MLApi* api);
+bool Waiting(uintptr_t site);                                      // the player's folder was not known when the map opened, and now it is: open it again
 void Site(uintptr_t site);                                        // another map or save opened
 void Tick(uintptr_t site);
 void Leave();                                                     // write what is not written yet

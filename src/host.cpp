@@ -21,7 +21,7 @@ static std::string map, title, save, home, refused, dir, slug;     // home: the 
 static bool picked = false; static std::string asked, shut;
 static bool dirty = false; static unsigned ticks = 0, dirty_at = 0;
 static fs::file_time_type written;
-enum { COMPANY, RECORD, KEPT }; static economy::Later& later = *new economy::Later;
+enum { COMPANY, RECORD, KEPT }; static economy::Later& later = *new economy::Later; static economy::Owed& owed = *new economy::Owed;
 
 economy::Company& Company() { return company; }
 economy::Record& Record() { return record; }
@@ -47,16 +47,16 @@ double Price(const std::string& item) {
     return p;
 }
 economy::Cents Cost(const std::string& item) { return std::llround(std::max(0., Price(item)) * 100); }
-bool Write() {
-    std::string why; dirty = false; later.Wait();
-    if (!refused.empty() || dir.empty() || !company.Founded()) return false;
-    if (economy::SaveSafely(CompanyFile(), company.Save(), &why)) return true;
-    { ml->Log(MOD, "company not saved: %s", why.c_str()); ml->Toast("The company could not be saved"); }
-    return false;
+static bool told_trouble = false;                                 // once, not each time it is tried
+static void Unsaved(const std::string& why) { if (told_trouble) return; told_trouble = true; ml->Log(MOD, "company not saved: %s", why.c_str()); ml->Toast("The company could not be saved. It is tried again"); }
+bool Write() {                                                    // false: it is not on the disk, and who asked may undo what it did. What is so then is written soon
+    std::string why; later.Wait(); if (!refused.empty() || dir.empty() || !company.Founded()) { dirty = false; return false; }
+    if (owed.Put(CompanyFile(), company.Save(), &why, false)) { dirty = false; return true; }
+    Unsaved(why); dirty = true; dirty_at = ticks; return false;
 }
 static void WriteSoon() {                                         // the same, but the game does not wait for the disk
     dirty = false; if (!refused.empty() || dir.empty() || !company.Founded()) return;
-    later.Add(COMPANY, [f = CompanyFile(), c = company](std::string* why) { return economy::SaveSafely(f, c.Save(), why); });
+    later.Add(COMPANY, [f = CompanyFile(), c = company](std::string* why) { return owed.Put(f, c.Save(), why); });
 }
 // The record belongs to the map's save: it is written when the game writes it, so loading an older save brings the older record.
 // The file's first line says which writing of the save it goes with. The game also saves while it closes, when we are not
@@ -65,12 +65,13 @@ static std::string Stamp() { return "# with the save of " + std::to_string((long
 static std::string NowFile() { return RecordFile() + ".now"; }
 static std::string kept;
 static void Forget(const std::string& f) { std::error_code e; for (const char* n : { "", ".1", ".2", ".3" }) fs::remove(P(f + n), e); }
+static economy::Later::Job record_job; static bool record_failed = false, record_told = false;
 static void WriteRecord() {
-    later.Add(RECORD, [f = RecordFile(), stamp = Stamp(), r = record, now = NowFile(), fresh = NewFile() + ".now"](std::string* why) {
+    record_failed = false; record_job = [f = RecordFile(), stamp = Stamp(), r = record, now = NowFile(), fresh = NewFile() + ".now"](std::string* why) {
         if (!economy::SaveSafely(f, stamp + r.Save(), why)) return false;
         Forget(now); Forget(fresh); return true;
-    });
-    kept.clear();
+    };
+    later.Add(RECORD, record_job); kept.clear();
 }
 static void KeepRecord() {
     std::string s = record.Save(); if (s == kept) return; kept = s;
@@ -78,9 +79,14 @@ static void KeepRecord() {
 }
 static void Trouble() {                                           // what could not be written since the last tick
     for (const auto& b : later.Failed()) {
-        if (b.sort == COMPANY) { ml->Log(MOD, "company not saved: %s", b.why.c_str()); ml->Toast("The company could not be saved"); continue; }
+        if (b.sort == COMPANY) { Unsaved(b.why); continue; } if (b.sort == RECORD) { record_failed = true; if (record_told) continue; record_told = true; }
         ml->Log(MOD, "what is kept of this save could not be written: %s", b.why.c_str()); if (b.sort == KEPT) kept.clear();      // once more in two seconds
     }
+}
+static void Again(bool now = false) {                             // what the disk would not take is tried every five seconds
+    static uint64_t last = 0; const uint64_t t = GetTickCount64(); if (!now && t - last < 5000) return; last = t; const auto files = owed.All(); if (files.empty()) told_trouble = false;
+    for (const std::string& f : files) later.Add(COMPANY, [f](std::string* why) { return owed.Again(f, why); });
+    if (record_failed && record_job) { later.Add(RECORD, record_job); kept.clear(); record_failed = now; }
 }
 static void ReadRecord() {
     later.Wait(); if (save.empty()) { Forget(NowFile()); kept.clear(); return; }
@@ -154,7 +160,9 @@ static void Market() {
 }
 
 void Init(const MLApi* api) { ml = api; catalog::Init(ml, MOD); }
-void Leave() { if (dirty) Write(); }
+void Leave() {                                                    // who leaves a company forgets it: what the disk refuses then is owed
+    if (dirty && !Write() && dirty) { std::string why; owed.Put(CompanyFile(), company.Save(), &why); dirty = false; } Again();
+}
 static const char* const DIR = "economy";
 static const PlannerApi* planner; static const HandToolsApi* hand;
 const PlannerApi* Planner() { return planner; } const HandToolsApi* HandTools() { return hand; }
@@ -163,8 +171,8 @@ void Meet() {
     if (planner) planner->PriceFrom([](const char* item) { return item ? Price(item) : -1.; });
 }
 static bool ReadFirm(const std::string& d, economy::Company* c, std::string* why) {      // false: there is a file, and it cannot be read
-    later.Wait(); std::string text, from; *c = {}; why->clear(); const std::string f = d + "/company.toml";
-    if (economy::LoadSafely(f, &text, &from)) { if (from != f) ml->Log(MOD, "the company's file was broken, read %s", from.c_str()); return c->Load(text, why); }
+    later.Wait(); std::string text; *c = {}; why->clear(); const std::string f = d + "/company.toml";
+    if (owed.Get(f, &text)) return c->Load(text, why);
     std::error_code e; if (fs::exists(P(f), e)) *why = "neither the file nor its backups are whole"; return why->empty();
 }
 static std::string Profile() {                                    // the player's folder while no save names it: the one played in last
@@ -228,7 +236,7 @@ static void Claim() {                                             // the open sa
     std::error_code e; if (!dir.empty()) fs::remove(P(Begun(dir)), e);
     if (save.empty()) { std::string why; if (company.Founded()) { economy::Data d; d.top.Set("map", map).Set("title", title); economy::SaveSafely(Begun(dir), Write(d), &why); } return; }
     const std::string n = Stem(save);
-    for (const std::string& s : Slugs()) if (s != slug) { economy::Company c; std::string why; if (ReadFirm(FirmDir(s), &c, &why) && c.saves.erase(n)) economy::SaveSafely(FirmDir(s) + "/company.toml", c.Save(), &why); }
+    for (const std::string& s : Slugs()) if (s != slug) { economy::Company c; std::string why; if (ReadFirm(FirmDir(s), &c, &why) && c.saves.erase(n)) owed.Put(FirmDir(s) + "/company.toml", c.Save(), &why); }
     if (company.Founded() && company.saves.insert(n).second) Changed();
 }
 // A map begun but not saved yet: the company notes it, for the game may save it only when we are not asked any more.
@@ -244,7 +252,7 @@ void Adopt(const std::vector<game::SiteRow>& rows) {
             std::string m = d.top.Text("map"); std::replace(m.begin(), m.end(), '/', '-'); const std::string to = FirmDir(s) + "/saves/" + best + ".toml", from = FirmDir(s) + "/saves/new-" + m + ".toml.now"; std::error_code no;
             if (!fs::exists(P(to), no) && !fs::exists(P(to + ".now"), no)) { no.clear(); fs::rename(P(from), P(to + ".now"), no); } Forget(from);
         }
-        economy::Company c; if (!best.empty() && ReadFirm(FirmDir(s), &c, &why)) { c.saves.insert(best); owned.insert(best); if (s == slug) company.saves.insert(best); economy::SaveSafely(FirmDir(s) + "/company.toml", c.Save(), &why); }
+        economy::Company c; if (!best.empty() && ReadFirm(FirmDir(s), &c, &why)) { c.saves.insert(best); owned.insert(best); if (s == slug) company.saves.insert(best); owed.Put(FirmDir(s) + "/company.toml", c.Save(), &why); }
         fs::remove(P(f), e);
     }
 }
@@ -282,20 +290,25 @@ bool Create(const std::string& name, const std::string& home_map, Start start, s
     const bool ok = Enter(s); if (ok && !map.empty()) { kept.clear(); if (save.empty()) KeepRecord(); else WriteRecord(); Claim(); Settle(open_site); } return ok;
 }
 bool Close(const std::string& s) {
-    if (s == slug) Exit(); later.Wait(); std::error_code e; fs::create_directories(P(home + "/companies/.closed"), e); e.clear();
-    fs::rename(P(FirmDir(s)), P(home + "/companies/.closed/" + s + "-" + std::to_string((long long)fs::file_time_type::clock::now().time_since_epoch().count())), e); return !e;
+    if (s == slug) Exit(); later.Wait(); const std::string f = FirmDir(s) + "/company.toml"; std::error_code e; fs::create_directories(P(home + "/companies/.closed"), e); e.clear();
+    fs::rename(P(FirmDir(s)), P(home + "/companies/.closed/" + s + "-" + std::to_string((long long)fs::file_time_type::clock::now().time_since_epoch().count())), e); if (!e) owed.Drop(f); return !e;
 }
 void Chose(bool with, const std::string& t) { picked = with; asked = t; shut.clear(); }
 void AtStart() { if (picked) shut = asked; picked = false; }      // no map opened in between
 const std::string& Shut() { return shut; }
 bool Mine(const std::string& f) { return company.saves.count(Stem(f)) != 0; }
 
+static bool waiting = false;                                       // for the player's folder
+bool Waiting(uintptr_t site) {
+    static unsigned n = 0; if (!waiting || ++n % 60) return false; char file[512], name[128], slot[512];
+    return game::SiteFiles(site, file, slot, name, 512, 512, 128) && (*slot || !Profile().empty());
+}
 void Site(uintptr_t site) {
-    Leave();
+    Leave(); waiting = false; if (record_failed) { Again(true); later.Wait(); later.Failed(); } record_job = nullptr; record_failed = record_told = false;
     char file[512], name[128], slot[512]; map.clear(); title.clear(); save.clear(); ticks = 0; metrics.clear(); standing.clear(); failed.clear(); record.Clear(); heard = true;
     if (!game::SiteFiles(site, file, slot, name, 512, 512, 128)) return;                          // the start screen: the company one is in stays open there
     if (!*file) return;
-    Root(slot); if (home.empty()) { ml->Log(MOD, "the player's folder is not known: Economy waits until this map is saved"); return; }
+    Root(slot); if (home.empty()) { ml->Log(MOD, "the player's folder is not known: Economy waits until this map is saved"); waiting = true; return; }
     const fs::path f = P(file); const std::string stem = S(f.stem()), in = S(f.parent_path().filename());
     map = stem == in ? stem : in + "/" + stem; title = name; save = slot; written = Time(save); Learn(title, map);
     std::string owner; const std::string n = save.empty() ? "" : Stem(save);
@@ -310,7 +323,7 @@ void Site(uintptr_t site) {
     ml->Log(MOD, "map %s, save '%s', company '%s'", map.c_str(), n.c_str(), company.name.c_str());
 }
 void Tick(uintptr_t site) {
-    Trouble(); if (map.empty()) return;
+    Trouble(); Again(); if (map.empty()) return;
     ticks++; if (ticks % 300 == 0) catalog::Tick();
     WatchTasks(site);
     if (company.Founded() && refused.empty()) {                   // the game's balance is the company's money

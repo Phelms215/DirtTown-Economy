@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "pictures.h"
 #include "imgui_internal.h"
 #include <algorithm>
 #include <cstring>
@@ -68,13 +69,17 @@ static void Shape(ImDrawList* dl, ImVec2 a, float w, float h, int shape, ImU32 c
     else if (shape == 2) { const ImVec2 q[] = { ImVec2(X(.22f), Y(.26f)), ImVec2(X(.78f), Y(.26f)), ImVec2(X(.7f), Y(.76f)), ImVec2(X(.34f), Y(.76f)) }; dl->AddConvexPolyFilled(q, 4, c); for (int i = 0; i < 4; i++) dl->AddLine(ImVec2(X(.38f + .1f * i), Y(.76f)), ImVec2(X(.38f + .1f * i), Y(.9f)), c, h * .06f); }
     else { Box(.2f, .5f, .5f, .8f); Box(.53f, .5f, .83f, .8f); Box(.36f, .18f, .66f, .47f); }
 }
-bool Ware(const char* id, int shape, const std::string& title, const std::string& small, const std::string& right, const std::string& under, bool open) {
-    const float k = paper::S(), h = std::floor(48 * k), w = std::max(1.f, ImGui::GetContentRegionAvail().x); const ImVec2 p = ImGui::GetCursorScreenPos(); const bool hit = ImGui::InvisibleButton(id, ImVec2(w, h)), over = ImGui::IsItemHovered(); if (!ImGui::IsItemVisible()) return hit;
+bool Ware(const char* id, const std::string& item, int shape, const std::string& title, const std::string& small, const std::string& right, const std::string& under, bool open) {
+    const float k = paper::S(), h = std::floor(62 * k), w = std::max(1.f, ImGui::GetContentRegionAvail().x); const ImVec2 p = ImGui::GetCursorScreenPos(); const bool hit = ImGui::InvisibleButton(id, ImVec2(w, h)), over = ImGui::IsItemHovered(); if (!ImGui::IsItemVisible()) return hit;
     ImDrawList* dl = ImGui::GetWindowDrawList(); const float r = std::min(look.round, 8.f) * k; dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), look.panel, r); if (over || open) dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), paper::Col(look.accent, open ? .16f : .08f), r);
-    const float in = std::floor(5 * k), tile = h - 2 * in; dl->AddRectFilled(ImVec2(p.x + in, p.y + in), ImVec2(p.x + in + tile * 1.4f, p.y + in + tile), paper::Col(look.accent, .16f), std::max(0.f, r - 2 * k)); Shape(dl, ImVec2(p.x + in, p.y + in), tile * 1.4f, tile, shape, look.accent);
-    float x1 = p.x + w - 12 * k; { paper::Font f(paper::fMonoBold, paper::kMono * 1.1f); const ImVec2 s = ImGui::CalcTextSize(right.c_str()); x1 -= s.x; dl->AddText(ImVec2(x1, p.y + (under.empty() ? 15 : 6) * k), look.ink, right.c_str()); }
-    if (!under.empty()) { paper::Font f(paper::fLabel, paper::kSmall); const ImVec2 s = ImGui::CalcTextSize(under.c_str()); const float x = p.x + w - 12 * k - s.x; x1 = std::min(x1, x); dl->AddText(ImVec2(x, p.y + 27 * k), look.muted, under.c_str()); }
-    const float x0 = p.x + tile * 1.4f + 16 * k; dl->PushClipRect(p, ImVec2(x1 - 10 * k, p.y + h), true); { paper::Font f(look.font == Look::PLAIN ? paper::fBold : Head(), paper::kLabel); dl->AddText(ImVec2(x0, p.y + (small.empty() ? 14 : 6) * k), look.ink, title.c_str()); } { paper::Font f(paper::fLabel, paper::kSmall); dl->AddText(ImVec2(x0, p.y + 27 * k), look.muted, small.c_str()); } dl->PopClipRect(); return hit;
+    const float in = std::floor(4 * k), tile = h - 2 * in, wide = std::floor(tile * 16 / 9), rr = std::max(0.f, r - 2 * k); const ImVec2 a(p.x + in, p.y + in), b(a.x + wide, a.y + tile);
+    if (!pictures::Draw(dl, item, a, b, rr)) { dl->AddRectFilled(a, b, paper::Col(look.accent, .16f), rr); Shape(dl, ImVec2(a.x + (wide - tile * 1.4f) / 2, a.y), tile * 1.4f, tile, shape, look.accent); }
+    float x1 = p.x + w - 12 * k; { paper::Font f(paper::fMonoBold, paper::kMono * 1.1f); const ImVec2 s = ImGui::CalcTextSize(right.c_str()); x1 -= s.x; dl->AddText(ImVec2(x1, p.y + (under.empty() ? 22 : 12) * k), look.ink, right.c_str()); }
+    if (!under.empty()) { paper::Font f(paper::fLabel, paper::kSmall); const ImVec2 s = ImGui::CalcTextSize(under.c_str()); const float x = p.x + w - 12 * k - s.x; x1 = std::min(x1, x); dl->AddText(ImVec2(x, p.y + 34 * k), look.muted, under.c_str()); }
+    const float x0 = b.x + 12 * k; dl->PushClipRect(p, ImVec2(x1 - 10 * k, p.y + h), true); { paper::Font f(look.font == Look::PLAIN ? paper::fBold : Head(), paper::kLabel); dl->AddText(ImVec2(x0, p.y + (small.empty() ? 21 : 12) * k), look.ink, title.c_str()); } { paper::Font f(paper::fLabel, paper::kSmall); dl->AddText(ImVec2(x0, p.y + 34 * k), look.muted, small.c_str()); } dl->PopClipRect(); return hit;
+}
+void Photo(const std::string& item, float high) {
+    const float h = std::floor(high * paper::S()), w = std::floor(h * 16 / 9); const ImVec2 p = ImGui::GetCursorScreenPos(); if (pictures::Draw(ImGui::GetWindowDrawList(), item, p, ImVec2(p.x + w, p.y + h), std::min(look.round, 8.f) * paper::S())) { ImGui::Dummy(ImVec2(w, h)); Gap(); }
 }
 Style::~Style() { ImGui::GetStyle() = was; }
 

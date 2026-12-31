@@ -18,6 +18,10 @@ static double (*orig_read)(uintptr_t, uintptr_t, uintptr_t, uintptr_t);
 static void AccountWrite0(uintptr_t, double), AccountWrite1(uintptr_t, double);
 static void (*orig_write[2])(uintptr_t, double);
 static void (*frame_cb)(uintptr_t);
+static uint8_t Pace(uintptr_t, uintptr_t);
+static uint8_t (*orig_pace)(uintptr_t, uintptr_t);
+static uintptr_t renderer = 0;
+static bool pictures_ready = false;
 static bool beds_ready = false, tasks_ready = false;
 template <class F> static F Fn(const Routine& r) { return reinterpret_cast<F>(ml->game + r.rva); }
 
@@ -45,7 +49,25 @@ bool Init(const MLApi* api, const char* name, void (*on_frame)(uintptr_t)) {
         || !ml->HookCall(mod, B->store_draw.site, B->store_draw.target, (void*)&Store, (void**)&orig_store)) { ml->Log(mod, "off: a call of the game could not be hooked"); B = nullptr; return false; }
     beds_ready = Matches(ml->game, B->bed_owner) && Matches(ml->game, B->bed_lay); if (!beds_ready) ml->Log(mod, "loose loads stay behind when a truck leaves");
     tasks_ready = Matches(ml->game, B->task_done) && Matches(ml->game, B->task_pay); if (!tasks_ready) ml->Log(mod, "the map's jobs cannot be told apart: an older save may be paid for one again");
+    pictures_ready = Matches(ml->game, B->pace_fn) && Matches(ml->game, B->picture) && ml->HookCall(mod, B->pace.site, B->pace.target, (void*)&Pace, (void**)&orig_pace);
+    if (!pictures_ready) ml->Log(mod, "the shops show drawings in place of pictures");
     return true;
+}
+
+// ---- pictures. The game's own routine draws them, from its own files and the ones it made of the mods' machines. It wants the renderer
+static uint8_t Pace(uintptr_t r, uintptr_t window) { renderer = r; return orig_pace(r, window); }
+void Renderer(uintptr_t r) { renderer = r; }
+bool HasPictures() { return pictures_ready && renderer; }
+static uint64_t Packed(ImVec2 v) { uint64_t u; memcpy(&u, &v, sizeof u); return u; }
+bool Picture(ImDrawList* dl, const char* item, ImVec2 a, ImVec2 b, float round) {
+    if (!HasPictures()) return false;
+    const int commands = dl->CmdBuffer.Size, corners = dl->VtxBuffer.Size, points = dl->IdxBuffer.Size;
+    __try { Fn<void (*)(uintptr_t, ImDrawList*, const char*, uint64_t, uint64_t, float, int)>(B->picture)(renderer, dl, item, Packed(a), Packed(b), round, 0); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { pictures_ready = false; ml->Log(mod, "the picture of %s failed: drawings from now on", item); return false; }
+    if (dl->CmdBuffer.Size > commands || dl->VtxBuffer.Size == corners) return dl->VtxBuffer.Size != corners;
+    ImDrawCmd& last = dl->CmdBuffer.back(); last.ElemCount -= (unsigned)(dl->IdxBuffer.Size - points);      // without a picture it draws a grey field: taken back
+    dl->_VtxCurrentIdx -= (unsigned)(dl->VtxBuffer.Size - corners); dl->VtxBuffer.resize(corners); dl->IdxBuffer.resize(points); dl->_VtxWritePtr = dl->VtxBuffer.Data + corners; dl->_IdxWritePtr = dl->IdxBuffer.Data + points;
+    return false;
 }
 
 static bool Read(uintptr_t at, char* out, int n) {

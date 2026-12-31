@@ -24,7 +24,7 @@ static void About(const catalog::Item& i) { if (!i.about.empty()) Note(i.about, 
 static char find[64] = "";
 void Clear() { find[0] = 0; }
 static std::string opened;                                        // the one whose buttons show
-static bool Line(const catalog::Item& i, const std::string& id, const std::string& small, const std::string& right, const std::string& under) { ImGui::PushID(id.c_str()); if (ui::Ware("##w", (int)i.sort, i.title, small, right, under, opened == id)) { opened = opened == id ? "" : id; ui::Unsure(); } ImGui::PopID(); return opened == id; }
+static bool Line(const catalog::Item& i, const std::string& id, const std::string& small, const std::string& right, const std::string& under) { ImGui::PushID(id.c_str()); if (ui::Ware("##w", i.id, (int)i.sort, i.title, small, right, under, opened == id)) { opened = opened == id ? "" : id; ui::Unsure(); } ImGui::PopID(); return opened == id; }
 struct Order { const catalog::Item* item = nullptr; bool hire = false, bring = false; fleet::Deal deal; };
 static void Buttons(const Where& w, const catalog::Item& i, bool hire, const fleet::Deal& deal, Order* o) {
     const Cents freight = w.site && !host::AtHome() ? catalog::Freight(i) : 0; if (freight) Row("Delivery to this map", Dollars(freight));
@@ -54,7 +54,7 @@ static void Shop(const Where& w, const Site& s, const std::string& path) {
             const catalog::Item& i = *stock[x]; if ((!path.empty() && (!cats[x] || cats[x]->id != path)) || !ui::Has(i.title + " " + i.mod, find)) continue; any = true;
             const Cents price = hire ? catalog::Hire(i) : host::Cost(i.id); const std::string small = i.kg > 0 ? (i.kg < 1000 ? Count(std::round(i.kg)) + " kg" : Count(std::round(i.kg / 100) / 10) + " t") : cats[x] ? cats[x]->title : "";
             if (Line(i, i.id, small, Dollars(price) + (hire ? " /h" : ""), i.guessed ? "estimated price" : "")) {
-                ui::Card c("##open"); About(i); if (!i.mod.empty()) Row("From the mod", i.mod); if (hire) Row("A day of 8 hours", Dollars(price * 8)); else if (i.sort != catalog::Sort::piece) Row("To hire instead, by the hour", Dollars(catalog::Hire(i)));
+                ui::Card c("##open"); ui::Photo(i.id, 200); About(i); if (!i.mod.empty()) Row("From the mod", i.mod); if (hire) Row("A day of 8 hours", Dollars(price * 8)); else if (i.sort != catalog::Sort::piece) Row("To hire instead, by the hour", Dollars(catalog::Hire(i)));
                 if (i.guessed) Dim("The mod it comes from gives no price. This one is guessed from its weight."); ImGui::PushID(i.id.c_str()); Buttons(w, i, hire, {}, &order); ImGui::PopID();
             }
         }
@@ -67,7 +67,7 @@ static void UsedLot(const Where& w, const Site&) {
     Note("Used machines cost less, but you pay for repairs for each hour they stand on a map you work on. Other machines come in every two days of work."); ui::Gap(2);
     if (ImGui::BeginChild("##lot")) for (const Used& u : host::Web().Yard(all, host::Slug(), day)) {
         const catalog::Item* i = catalog::Find(u.item); if (!i) continue; const bool sold = c.Did(u.id); const char* state = u.part > .72 ? "good order" : u.part > .6 ? "worn" : "well worn";
-        if (Line(*i, u.id, sold ? "sold" : std::string(state) + ", new " + Dollars(i->price), sold ? "SOLD" : Dollars(u.price), sold ? "" : "+ " + Dollars(u.upkeep) + "/h repairs") && !sold) { ui::Card card("##open"); About(*i); ImGui::PushID(u.id.c_str()); Row("Less than a new one", Dollars(i->price - u.price)); fleet::Deal d; d.price = u.price; d.upkeep = u.upkeep; d.once = u.id; Buttons(w, *i, false, d, &order); ImGui::PopID(); }
+        if (Line(*i, u.id, sold ? "sold" : std::string(state) + ", new " + Dollars(i->price), sold ? "SOLD" : Dollars(u.price), sold ? "" : "+ " + Dollars(u.upkeep) + "/h repairs") && !sold) { ui::Card card("##open"); ui::Photo(i->id, 200); About(*i); ImGui::PushID(u.id.c_str()); Row("Less than a new one", Dollars(i->price - u.price)); fleet::Deal d; d.price = u.price; d.upkeep = u.upkeep; d.once = u.id; Buttons(w, *i, false, d, &order); ImGui::PopID(); }
     }
     ImGui::EndChild(); Place(w, order);
 }

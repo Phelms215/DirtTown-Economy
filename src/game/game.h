@@ -4,6 +4,7 @@
 #include "../company/bed.h"
 #include "../company/company.h"
 #include "build.h"
+#include "imgui.h"
 #include <string>
 #include <vector>
 
@@ -49,6 +50,10 @@ void TillBack(uintptr_t site);                                   // the player's
 size_t Tasks(uintptr_t site);
 bool TaskDone(uintptr_t site, size_t i);
 economy::Task TaskOf(uintptr_t site, size_t i);
+// an item's picture, the one the game's own store shows
+void Renderer(uintptr_t r);                                        // the start screen is given it as well
+bool HasPictures();
+bool Picture(ImDrawList* dl, const char* item, ImVec2 a, ImVec2 b, float round);      // false: it has none, and nothing was drawn
 void OnStation(int (*fn)(uintptr_t site));                       // the forward station's screen is open: 0 ours is drawn instead, 1 close it, 2 the game's own, 3 the same without anything to order
 // The start screen. Its rows are the maps, each with this player's saves
 struct Save { std::string file, ago, played, size; }; struct SiteRow { std::string title, by, size; uint64_t workshop; std::vector<Save> saves; };

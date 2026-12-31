@@ -109,7 +109,7 @@ static std::string sending;                                       // the machine
 static void Machine(const Where& w, const Asset& a, std::string* act, std::string* to) {
     const catalog::Item* i = catalog::Find(a.item); const bool here = w.site && a.where == economy::Where::map && a.map == host::Map(); const std::string no = a.id.substr(a.id.rfind(':') + 1);
     if (!Fold("asset:" + a.id, a.name + ", no. " + no, a.hold == Hold::rented ? "hired, " + Dollars(a.rate) + "/h" : Dollars(a.value))) return;
-    auto Do = [&](const char* what) { *act = std::string(what) + a.id; };
+    auto Do = [&](const char* what) { *act = std::string(what) + a.id; }; ui::Photo(a.item, 130);
     if (sending == a.id) {
         const auto maps = fleet::Maps(); if (maps.empty()) Note("You have not been on another map yet. Take a contract on one, or go to one from the start screen.");
         for (const std::string& m : maps) if (Button("To " + host::MapName(m) + (i && m != host::Company().home ? ", " + Dollars(catalog::Freight(*i)) : ""))) { Do("send "); *to = m; }

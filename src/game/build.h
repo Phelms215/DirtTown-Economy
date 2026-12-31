@@ -30,6 +30,7 @@ struct GameBuild {
     uint32_t imgui, imgui_alloc, imgui_free, imgui_user;
     uint32_t account_start; Routine keeps_start;                  // where the reader's caller keeps what was read, for the pause menu's list: on its stack
     uint32_t beds; Routine bed_owner, bed_lay;                    // every bed and bucket, 0x340 bytes each; the machine it is on, or none; lays a load in it, as when a save is read
+    Call pace; Routine pace_fn, picture;                          // asked in every frame of a map, with the game's renderer; draws an item's picture as its store does
     uint32_t tasks, tasks_done; Routine task_done, task_pay;      // the map's own jobs, 0x1E0 bytes each; when each was done, 20 bytes each; the routines that mark one and pay for it
 };
 
@@ -64,6 +65,7 @@ inline const GameBuild kBuilds[] = {
       { 0x93F0A7, 0x12E7070 }, 0xE8, 0x100, { 0x1C6, 0x1D0, 0x1CE }, 0x22BA728, 0x1D25678, 0x1D25670, 0x22BA7A0,
       0x920, { 0x96A499, "c5fb11842420090000" },
       0x16710, { 0x11D5460, "415641554154555756534881ecd00100" }, { 0x11DBD90, "4157415641554154555756534881ec08" },
+      { 0x9739E9, 0x13C72B0 }, { 0x13C72B0, "4883ec38803d661fee000074130fb605" }, { 0x134D8F0, "5756534881ec100100004c898c244801" },
       0x5F38, 0x2508, { 0x423AE0, "8b02483b41080f83940000004c8b5c24" }, { 0xE7CFB0, "4157415641554154555756534881ecf8" } },
 };
 

@@ -6,7 +6,7 @@ them by the hour, borrow from three banks, bid for work, and send a loaded truck
 
 ## Install
 1. Install the Dirt Town Mod Loader 4.0 or newer, by veilednet.
-2. Put `Economy-0.1.0.zip` in the game's `mods` folder as it is, or unpack it there. It needs no other mod.
+2. Put `Economy-0.2.0.zip` in the game's `mods` folder as it is, or unpack it there. It needs no other mod.
 3. Start the game. The start screen shows your companies. **Play without a company** brings back the game's own list of maps.
 
 For single player: in multiplayer it does nothing. It does not run together with the old Infrastructure Core: take that one out first.

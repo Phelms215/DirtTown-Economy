@@ -38,14 +38,14 @@ without a price gets one by its weight, and the shop says so.
 address = "mydealer.dirt"       # no slash, no spaces. The same address as another mod's replaces that site
 title = "My Dealer"
 slogan = "Diggers and more"
-kind = "shop"                   # shop, used, rental, bank, bids, loose, or page for words only
+kind = "shop"                   # shop, used, rental, bank, bids, loose, finance (lists all banks), or page for words only
 sells = ["earth", "my_things"]  # shop, rental: its departments. Leave it out for everything
 bank = "my_bank"                # bank: whose site it is
 text = "..."                    # bank, page
 page = "#ffffff"                # colours: page, panel, ink, muted, accent, on_accent, head, on_head
 font = "plain"                  # plain, heavy or typed
 round = 4                       # how round its corners are, 0 to 16
-bookmark = false                # true: in the bookmark bar from the start. Every site is listed on Diggle
+bookmark = false                # true: in the bookmark bar from the start. Every site is listed on Diggle, a bank on Credit Quarry
 ```
 A shop with nothing in stock is not listed. Voltline Supply, for power lines, shows up once a mod brings something for its department `electrical`.
 

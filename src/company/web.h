@@ -5,7 +5,7 @@
 
 namespace economy {
 struct Site {
-    std::string address, title, slogan, kind, bank, text, mod;     // kind: shop, used, rental, bank, bids, loose, page, or own: a code mod draws it
+    std::string address, title, slogan, kind, bank, text, mod;     // kind: shop, used, rental, bank, bids, loose, finance (all banks in one), page, or own: a code mod draws it
     std::vector<std::string> sells;                                // categories; none: all
     std::string page, panel, ink, muted, accent, on_accent, head, on_head, font;       // "#rrggbb"; font: plain, heavy or typed
     double round = 4; bool marked = false;                         // bookmarked from the start

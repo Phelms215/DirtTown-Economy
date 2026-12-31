@@ -74,7 +74,7 @@ int main() {
     Data real; std::string t; Web r; bad.clear();
     Check("our own file reads", ReadFile("mod/economy.web.toml", &t) && Parse(t, &real, &why)); r.Read(real, "economy", &bad);
     for (const std::string& s : bad) printf("%s\n", s.c_str());
-    Check("and nothing in it is wrong", bad.empty() && r.banks.size() == 3 && r.sites.size() == 10 && r.loose.size() == 5);
+    Check("and nothing in it is wrong", bad.empty() && r.banks.size() == 3 && r.sites.size() == 11 && r.loose.size() == 5);
     for (const Site& s : r.sites) { for (const std::string& c2 : s.sells) if (std::none_of(r.categories.begin(), r.categories.end(), [&](const Category& x) { return x.id == c2; })) { printf("%s: %s\n", s.address.c_str(), c2.c_str()); Check("a shop's category exists", false); } }
     for (const char* s : { "vehicle", "trailer", "attachment", "piece" }) { const Ware x{ "zzz", "zzz", s, 100000 }; Check("everything is sold somewhere", std::any_of(r.sites.begin(), r.sites.end(), [&](const Site& q) { return q.kind == "shop" && r.Sells(q, x); })); }
     return Done();

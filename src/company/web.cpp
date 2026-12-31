@@ -11,7 +11,7 @@ template <class T, class F> static void Keep(std::vector<T>& all, const T& one, 
 
 void Web::Read(const Data& d, const std::string& mod, std::vector<std::string>* wrong) {
     auto no = [&](const std::string& w) { if (wrong) wrong->push_back(w); };
-    static const char* const KINDS[] = { "shop", "used", "rental", "bank", "bids", "loose", "page", "own" }, * const SORTS[] = { "vehicle", "trailer", "attachment", "piece" };
+    static const char* const KINDS[] = { "shop", "used", "rental", "bank", "bids", "loose", "finance", "page", "own" }, * const SORTS[] = { "vehicle", "trailer", "attachment", "piece" };
     for (const Table* t : d.All("site")) {
         Site s; s.address = Low(t->Text("address")); s.title = t->Text("title"); s.slogan = t->Text("slogan"); s.kind = t->Text("kind", "page"); s.bank = t->Text("bank"); s.text = t->Text("text"); s.sells = t->Texts("sells"); s.mod = mod;
         s.page = t->Text("page"); s.panel = t->Text("panel"); s.ink = t->Text("ink"); s.muted = t->Text("muted"); s.accent = t->Text("accent"); s.on_accent = t->Text("on_accent"); s.head = t->Text("head"); s.on_head = t->Text("on_head"); s.font = t->Text("font");

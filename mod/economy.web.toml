@@ -112,6 +112,22 @@ on_head = "#36c5f0"
 round = 3
 
 [[site]]
+address = "creditquarry.dirt"
+title = "Credit Quarry"
+slogan = "Your money, and every bank side by side"
+kind = "finance"
+page = "#eff3f1"
+panel = "#ffffff"
+ink = "#1d2b2a"
+muted = "#667673"
+accent = "#0f6f68"
+on_accent = "#ffffff"
+head = "#143f3d"
+on_head = "#9fe3c5"
+round = 8
+bookmark = true
+
+[[site]]
 address = "graniteledger.dirt"
 title = "Granite Ledger Bank"
 slogan = "Large loans, low interest"

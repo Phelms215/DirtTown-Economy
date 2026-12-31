@@ -19,7 +19,7 @@ static std::string Clean(std::string a) { a = ui::Trim(a.c_str()); for (char& c 
 static std::string Name(const std::string& a) { return a.substr(0, a.find('/')); }
 static std::string Path(const std::string& a) { const size_t k = a.find('/'); return k == std::string::npos ? "" : a.substr(k + 1); }
 void Go(const std::string& to) {
-    std::string a = Clean(to); if (a.empty()) a = HOME_SITE; if (Name(a) == "start.dirt") a = HOME_SITE + a.substr(10); if (Name(a) == Host()) a = "office" + a.substr(Name(a).size()); const std::string n = Name(a);
+    std::string a = Clean(to); if (a.empty()) a = HOME_SITE; if (Name(a) == "start.dirt") a = HOME_SITE + a.substr(10); if (a == "diggle") a = HOME_SITE; if (Name(a) == Host()) a = "office" + a.substr(Name(a).size()); const std::string n = Name(a);
     for (const Own& o : owned) if (o.address == n + ".dirt") { Go(o.address + a.substr(n.size())); return; }
     if (n != "office" && n != HOME_SITE && !host::Web().Find(n) && std::none_of(owned.begin(), owned.end(), [&](const Own& o) { return o.address == n; })) { if (host::Web().Find(n + ".dirt")) a = n + ".dirt" + a.substr(n.size()); else a = std::string(HOME_SITE) + "/" + ui::Trim(to.c_str()); }       // words are searched for
     sites::Clear(); if (a == past[here]) { top = true; return; } past.resize(here + 1); past.push_back(a); if (past.size() > 40) past.erase(past.begin()); here = past.size() - 1; top = true; pages::Unfold();

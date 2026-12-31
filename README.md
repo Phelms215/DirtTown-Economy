@@ -30,6 +30,9 @@ game's file and comes back when you play without a company.
 **Machines.** What you order is set down near you, or waits at the depot. Each vehicle or trailer you own takes a space in the garage. You can hire
 any of them by the hour. **Fleet** sends a machine to another map, with what is in its bed and what lies on it.
 
+**The sites.** Everything is bought, borrowed and bid for on websites in the company's window. **Diggle** lists all of them and searches what they sell.
+**Credit Quarry** shows your money, your loans and every bank. Both are in the bookmark bar, and the star beside the address adds any other site.
+
 **Loose material.** **Pit & Pile** sells gravel, sand, fill dirt, topsoil and clay by the m3, as far as the map you are on has them. Say how much, up to
 200 m3 at once, and the window closes. A flag shows where you look: `U` puts it down and pays, and the material is tipped there, a heap that grows within
 seconds. More takes longer. It never costs less than the game pays for it at a selling point.

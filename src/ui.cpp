@@ -104,15 +104,19 @@ bool Pick(const char* id, const std::string& left, const std::string& right, boo
     if (open) dl->AddTriangleFilled(ImVec2(x, y - 3 * k), ImVec2(x + 8 * k, y - 3 * k), ImVec2(x + 4 * k, y + 4 * k), look.ink); else dl->AddTriangleFilled(ImVec2(x + k, y - 4 * k), ImVec2(x + 7 * k, y), ImVec2(x + k, y + 4 * k), look.ink);
     Line(left, right, c, ImVec2(p.x + 16 * k, p.y), size.x - 16 * k); return hit;
 }
-void Note(const std::string& t, ImU32 c) {                         // the game spaces its letters, which ImGui's own wrapping cuts up
-    paper::Font f(paper::fLabel, paper::kLabel * .85f); ImGui::PushStyleColor(ImGuiCol_Text, Tint(c));
-    const float w = ImGui::GetContentRegionAvail().x; std::string line;
+std::vector<std::string> Lines(const std::string& t, float w) {    // the game spaces its letters, which ImGui's own wrapping cuts up
+    std::vector<std::string> v; std::string line;
     for (size_t i = 0; i < t.size();) {
         const size_t e = std::min(t.find(' ', i), t.size()); const std::string word = t.substr(i, e - i), longer = line.empty() ? word : line + " " + word;
-        if (!line.empty() && ImGui::CalcTextSize(longer.c_str()).x > w) { ImGui::TextUnformatted(line.c_str()); line = word; } else line = longer;
+        if (!line.empty() && ImGui::CalcTextSize(longer.c_str()).x > w) { v.push_back(line); line = word; } else line = longer;
         i = e + 1;
     }
-    ImGui::TextUnformatted(line.c_str()); ImGui::PopStyleColor();
+    v.push_back(line); return v;
+}
+void Note(const std::string& t, ImU32 c) {
+    paper::Font f(paper::fLabel, paper::kLabel * .85f); ImGui::PushStyleColor(ImGuiCol_Text, Tint(c));
+    for (const std::string& l : Lines(t, ImGui::GetContentRegionAvail().x)) ImGui::TextUnformatted(l.c_str());
+    ImGui::PopStyleColor();
 }
 void Keep(char* text, size_t n) {
     ImGuiContext& g = *ImGui::GetCurrentContext(); static ImGuiID typing = 0; static int when = 0; static bool back = false; const ImGuiID id = ImGui::GetItemID();

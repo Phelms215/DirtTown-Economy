@@ -38,6 +38,7 @@ void Page() {
     if (ui::Button(shown ? "Hide the key list" : "Show the key list")) Set(!shown);
     ui::Note("The keys can be changed in mod_configs\\economy.ini in the game's folder.");
     Part("Money", "The money you see is the company's, on every map. The map's own jobs, material you sell, recovery and deliveries all go through it. A job is paid once: if you load an older save and do it again, it brings nothing.");
+    Part("Finding a site", "Diggle lists every site and searches what the shops sell. Credit Quarry shows your money, your loans and every bank. The star beside the address puts a site in the bookmark bar.");
     Part("Getting machines", "Buy them new or used, or hire them by the hour. Each vehicle or trailer you own takes a space in the garage. What you buy is set down near you, or waits at the depot until you ask for it under Fleet.");
     Part("Loose material", "Pit & Pile sells sand, gravel and dirt by the m3. Say how much, then look at the spot where you want it and press " + Key("mark") + ". You pay then, and it is tipped at the flag. Keep clear of it: it does not come down while you stand there.");
     Part("Work", "On BidBoard you name a price for a job. If you win it, sign it and go to its map. When all that is asked for is there, hand it over on BidBoard. Hours count only while you are on that map. Most jobs come with other mods, and a job shows which mod it needs.");

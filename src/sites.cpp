@@ -150,15 +150,16 @@ static void Finance() {
         ImGui::BeginGroup(); { ui::Card card("##due", half); ui::Text(ui::Head(), paper::kSection, "Your loans"); if (c.Loans().empty()) Note("You owe nobody anything."); else {
             for (const Loan& l : c.Loans()) { const economy::Bank& b = c.BankOf(l.bank); const Site* s = SiteOf(b.id); ImGui::PushID(l.id.c_str()); if (ui::Pick("##l", s ? s->title : b.name, Dollars(l.owed) + (l.missed ? ", late" : ""), false, l.missed ? paper::kRed : paper::kInk) && s) browser::Go(s->address); ImGui::PopID(); }
             Row("Payments a day", Dollars(daily)); Note("Next in " + Hours(DAY - std::fmod(c.hour, DAY)) + " of work."); } } ImGui::EndGroup();
-        ui::Gap(4); ui::Sub("Banks"); bool any = false;
+        ui::Gap(4); ui::Sub("Banks"); int n = 0; const int cols = std::clamp((int)(ImGui::GetContentRegionAvail().x / (300 * k)), 1, 3); const float wide = std::floor((ImGui::GetContentRegionAvail().x - gap * (float)(cols - 1)) / (float)cols);
         for (const economy::Bank& b : host::Web().banks) {
-            const Site* s = SiteOf(b.id); if (!s) continue; any = true; const Account* a = c.AccountAt(b.id); const Cents credit = c.Credit(b); ImGui::PushID(b.id.c_str()); ui::Card card("##bank");
+            const Site* s = SiteOf(b.id); if (!s) continue; if (n++ % cols) ImGui::SameLine(0, gap); const Account* a = c.AccountAt(b.id); const Cents credit = c.Credit(b); ImGui::PushID(b.id.c_str()); ImGui::BeginGroup(); {
+            ui::Card card("##bank", wide);
             const ImVec2 p = ImGui::GetCursorScreenPos(); const float r = std::min((float)s->round, 8.f) * k; ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + 6 * k, p.y + 44 * k), Hex(s->head, ui::look.accent), std::min(r, 3 * k)); ImGui::Indent(16 * k);
             ui::Text(ui::Head(), paper::kSection, s->title); Note(s->slogan); ImGui::Unindent(16 * k); ui::Gap(2);
-            Row("Savings earn, a day", b.savings > 0 ? Percent(b.savings) : "nothing"); Row("A loan costs you, a day", Percent(c.Rate(b))); Row("They lend you now, up to", credit >= 100000 ? Dollars(credit) : "nothing"); Row("Longest time to pay back", std::to_string(b.longest) + " days"); if (b.needs > c.reputation) Row("Reputation you need", Count(b.needs), paper::kRed); if (a) Row("In your account", Dollars(a->balance));
-            if (Button("Go to " + s->title, true)) browser::Go(s->address); ImGui::PopID();
+            Row("Savings earn, a day", b.savings > 0 ? Percent(b.savings) : "nothing"); Row("A loan costs you, a day", Percent(c.Rate(b))); Row("They lend you now, up to", credit >= 100000 ? Dollars(credit) : b.member && !a ? "members only" : "nothing"); Row("Longest time to pay back", std::to_string(b.longest) + " days"); if (b.needs > c.reputation) Row("Reputation you need", Count(b.needs), paper::kRed); if (a) Row("In your account", Dollars(a->balance));
+            if (Button("Go to " + s->title, true)) browser::Go(s->address); } ImGui::EndGroup(); ImGui::PopID();
         }
-        if (!any) Note("There is no bank.");
+        if (!n) Note("There is no bank.");
     }
     ImGui::EndChild();
 }
@@ -229,7 +230,7 @@ static void Tile(const Site& s, float tw, float th) {               // a site: i
     const bool over = ImGui::IsItemHovered(); ImDrawList* dl = ImGui::GetWindowDrawList(); const float r = std::min((float)s.round, 8.f) * k; const ImU32 on = Hex(s.on_head, ui::look.on_head);
     dl->AddRectFilled(p, q, Hex(s.head, ui::look.head), r); if (over) dl->AddRect(p, q, ui::look.accent, r, 0, paper::Px(3)); dl->PushClipRect(p, ImVec2(q.x - 6 * k, q.y), true);
     { paper::Font f(s.font == "typed" ? paper::fMonoBold : s.font == "heavy" ? paper::fBlack : paper::fBold, paper::kSection * 1.1f); dl->AddText(ImVec2(p.x + 12 * k, p.y + 11 * k), on, s.title.c_str()); }
-    { paper::Font f(paper::fLabel, paper::kSmall); dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p.x + 12 * k, p.y + 40 * k), paper::Col(on, .85f), s.slogan.c_str(), nullptr, tw - 22 * k); } dl->PopClipRect(); ImGui::PopID();
+    { paper::Font f(paper::fLabel, paper::kSmall); float y = p.y + 40 * k; for (const std::string& l : ui::Lines(s.slogan, tw - 22 * k)) { dl->AddText(ImVec2(p.x + 12 * k, y), paper::Col(on, .85f), l.c_str()); y += ImGui::GetFontSize(); } } dl->PopClipRect(); ImGui::PopID();
 }
 static void Logo(float size) {                                    // in the colors of what lies on a job site
     static const struct { const char* c; ImU32 col; } ALL[] = { { "D", IM_COL32(226, 146, 20, 255) }, { "i", IM_COL32(168, 88, 48, 255) }, { "g", IM_COL32(74, 120, 62, 255) }, { "g", IM_COL32(226, 146, 20, 255) }, { "l", IM_COL32(52, 96, 140, 255) }, { "e", IM_COL32(168, 88, 48, 255) } };

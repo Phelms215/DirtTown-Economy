@@ -13,6 +13,8 @@ struct Land {
 };
 constexpr double STEEP = .55;                                      // rise by run
 double HeapRadius(double m3); double HeapHeight(double m3);        // on flat ground
+double HeapReach(double m3);                                        // as far as it may run out, on a slope or beside a machine
+double Lying(Land& land, double x, double z, int material, double r);      // m3 of it within r
 double PourSeconds(double m3);                                     // quick, but one sees it come. More takes longer
 // m3 more onto the heap at x, z which has `there` already. shut: where nothing may come down, as under a machine. How much was laid
 double Tip(Land& land, double x, double z, int material, double there, double m3, const std::function<bool(double x, double z)>& shut);

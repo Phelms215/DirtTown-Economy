@@ -13,7 +13,7 @@ struct Tag {                                                       // one machin
     double at[3] = {}; bool site = false, paid = false;            // site: it belongs to the map
     std::map<std::string, std::string> notes;
 };
-struct Pour { std::string material; double x = 0, z = 0, m3 = 0, there = 0; };       // loose material that is being tipped: how much in all, and how much of it is on the ground
+struct Pour { std::string material; double x = 0, z = 0, m3 = 0, there = 0, had = -1; };       // loose material that is being tipped: how much in all, how much of it is on the ground, and how much of the same lay round there before. -1: not known
 class Record {
 public:
     std::vector<Pour> pours;

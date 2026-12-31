@@ -9,14 +9,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <deque>
 
 namespace loose {
 using namespace economy;
 static const MLApi* ml; static const char* MOD; static std::string folder;
 static bool placing = false; static Loose what; static double much = 0; static double flag[2]; static std::string no;      // no: why it cannot go there
-constexpr double PI = 3.14159265358979, REACH = 45, LEAD = 3; constexpr int STEP = 6; constexpr size_t LAG = 15;      // LEAD: s until the first of it comes. STEP: ticks. LAG: steps
-struct Live { double there = 0, clock = 0; std::deque<double> was; bool stuck = false; }; static std::vector<Live> live;
+constexpr double PI = 3.14159265358979, REACH = 45, LEAD = 3; constexpr int STEP = 6;      // LEAD: s until the first of it comes. STEP: ticks
+struct Live { double clock = 0; bool stuck = false; }; static std::vector<Live> live;
 
 void Init(const MLApi* a, const char* m, const char* f) { ml = a; MOD = m; folder = f; }
 void Site() { placing = false; live.clear(); }
@@ -25,10 +24,15 @@ void Start(const Loose& l, double m3) { what = l; much = std::clamp(m3, LEAST, M
 bool Placing() { return placing; }
 double Price(uintptr_t site, const Loose& l) {
     const double named = catalog::Price(l.id), own = named > 0 ? named : l.price, part = host::Company().GoodsPart();
-    return std::ceil(std::max(own * part, site ? game::Worth(site, game::Material(site, l.id.c_str())) * 1.1 : 0) * 2) / 2;      // or one would order it only to sell it
+    return std::ceil(std::max(own * part, site ? game::Worth(site, game::Material(site, l.id.c_str())) * 1.1 : 0));      // or one would order it only to sell it
 }
 static Cents Bill(uintptr_t site) { return std::llround(Price(site, what) * much) * 100; }
 
+struct Ground : Land {
+    uintptr_t site; explicit Ground(uintptr_t s) : site(s) { cell = game::CellSize(s); }
+    bool Get(double x, double z, Sheet out[4], float* base) override { return game::Cell(site, x, z, out, base); }
+    bool Set(double x, double z, const Sheet in[4]) override { return game::SetCell(site, x, z, in); }
+};
 struct Box { double x, z, s, c; float e[4]; };                      // a machine, seen from above
 static std::vector<Box> Standing(uintptr_t site, double x, double z, double within) {
     std::vector<Box> v; double p[3]; char n[96];
@@ -60,34 +64,32 @@ void Tick(uintptr_t site, const double me[3]) {
     }
     if (!key) return; if (!no.empty()) { ml->Toast(no.c_str()); return; }
     const Cents bill = Bill(site); if (!c.Goods(what.title + ", " + ui::Count(much) + " m3", bill, host::Map())) { ml->Toast("The company cannot pay for that"); return; }
-    host::Changed(); Record& rec = host::Record(); if (live.size() != rec.pours.size()) live.assign(rec.pours.size(), {}); rec.pours.push_back({ what.id, flag[0], flag[1], much, 0 }); live.push_back({}); placing = false;
+    host::Changed(); Record& rec = host::Record(); if (live.size() != rec.pours.size()) live.assign(rec.pours.size(), {}); { Ground land(site); rec.pours.push_back({ what.id, flag[0], flag[1], much, 0, Lying(land, flag[0], flag[1], game::Material(site, what.id.c_str()), HeapReach(much)) }); } live.push_back({}); placing = false;
     ml->Toast((ui::Count(much) + " m3 of " + what.title + " is on its way, " + Dollars(bill)).c_str()); { const int m = game::Material(site, what.id.c_str()); ml->Log(MOD, "%.0f m3 of %s ordered to %.1f %.1f. It weighs %.0f kg a m3, and the game buys it for %.2f", much, what.id.c_str(), flag[0], flag[1], game::Weight(site, m), game::Worth(site, m)); }
 }
 
-struct Ground : Land {
-    uintptr_t site; explicit Ground(uintptr_t s) : site(s) { cell = game::CellSize(s); }
-    bool Get(double x, double z, Sheet out[4], float* base) override { return game::Cell(site, x, z, out, base); }
-    bool Set(double x, double z, const Sheet in[4]) override { return game::SetCell(site, x, z, in); }
-};
 void Run(uintptr_t site, const double me[3]) {
-    static int n = 0; auto& all = host::Record().pours; if (all.empty()) { live.clear(); return; } if (live.size() != all.size()) { live.clear(); for (const Pour& p : all) live.push_back({ p.there, 0, {}, false }); }
-    if (++n % STEP) return; Ground land(site); if (!(land.cell > 0)) return;
+    static int n = 0; auto& all = host::Record().pours; if (all.empty()) { live.clear(); return; } if (++n % STEP) return; Ground land(site); if (!(land.cell > 0)) return;
+    const auto near_ = [](const Pour& a, const Pour& b) { return a.material == b.material && std::hypot(a.x - b.x, a.z - b.z) < HeapReach(a.m3) + HeapReach(b.m3); };
+    if (live.size() != all.size()) {                              // a save was opened. What is noted beside it can be a moment older than the save: what lies there counts
+        live.assign(all.size(), {});
+        for (Pour& p : all) { int same = 0; for (const Pour& o : all) same += near_(p, o); const int m = game::Material(site, p.material.c_str()); if (p.had < 0 || same > 1 || m < 0) continue;
+            p.there = std::clamp(Lying(land, p.x, p.z, m, HeapReach(p.m3)) - p.had, 0., p.m3); ml->Log(MOD, "%.1f of %.0f m3 of %s have come, the rest is on its way", p.there, p.m3, p.material.c_str()); if (p.m3 - p.there < .05) p.there = p.m3; }
+    }
     for (size_t i = 0; i < all.size(); i++) {
         Pour& p = all[i]; Live& l = live[i]; const double dt = STEP / 60.; l.clock += dt;
-        if (l.there < p.m3 && l.clock > LEAD) {
-            const double by = std::min(p.m3 - l.there, p.m3 * dt / PourSeconds(p.m3)), r = HeapRadius(l.there + by); const int material = game::Material(site, p.material.c_str());
-            if (material < 0) { ml->Log(MOD, "%s is not on this map any more", p.material.c_str()); l.there = p.m3; }
+        if (p.there < p.m3 && l.clock > LEAD) {
+            const double by = std::min(p.m3 - p.there, p.m3 * dt / PourSeconds(p.m3)), r = HeapRadius(p.there + by); const int material = game::Material(site, p.material.c_str());
+            if (material < 0) { ml->Log(MOD, "%s is not on this map any more", p.material.c_str()); p.there = p.m3; }
             else if (std::hypot(me[0] - p.x, me[2] - p.z) < r + .8) { if (!l.stuck) { l.stuck = true; ml->Toast("Step back: the material comes down here"); } }
             else {
-                const auto boxes = Standing(site, p.x, p.z, r * 2 + 1); const double got = Tip(land, p.x, p.z, material, l.there, by, [&](double x, double z) { for (const Box& b : boxes) if (Away(b, x, z) < .3) return true; return false; });
+                const auto boxes = Standing(site, p.x, p.z, r * 2 + 1); const double got = Tip(land, p.x, p.z, material, p.there, by, [&](double x, double z) { for (const Box& b : boxes) if (Away(b, x, z) < .3) return true; return false; });
                 if (got <= 0 && !l.stuck) { l.stuck = true; ml->Toast("Nothing can be tipped at the flag: clear the spot"); } if (got > 0) l.stuck = false;
-                l.there = got > by * .999 && p.m3 - l.there - got < 1e-4 ? p.m3 : l.there + got; if (l.there >= p.m3) ml->Toast((ui::Count(p.m3) + " m3 of " + p.material + " delivered").c_str());
+                p.there = got > by * .999 && p.m3 - p.there - got < 1e-4 ? p.m3 : p.there + got; if (p.there >= p.m3) ml->Toast((ui::Count(p.m3) + " m3 of " + p.material + " delivered").c_str());
             }
         }
-        // A save is on the disk a moment after the game took it. So what goes with it is what lay there shortly before: rather a little too much than too little
-        l.was.push_back(l.there); if (l.was.size() > LAG) { p.there = l.was.front(); l.was.pop_front(); }
     }
-    for (size_t i = all.size(); i-- > 0;) if (all[i].there >= all[i].m3) { all.erase(all.begin() + (ptrdiff_t)i); live.erase(live.begin() + (ptrdiff_t)i); }
+    for (size_t i = all.size(); i-- > 0;) if (all[i].there >= all[i].m3) { for (Pour& o : all) if (&o != &all[i] && o.had >= 0 && near_(all[i], o)) o.had += all[i].m3; all.erase(all.begin() + (ptrdiff_t)i); live.erase(live.begin() + (ptrdiff_t)i); }
 }
 
 static void Flag(uintptr_t site, double x, double z, bool bad, double r) {
@@ -100,10 +102,10 @@ void Draw(uintptr_t site) {
     if (placing && no != "Look at the ground" && no != "Get out of the machine first") Flag(site, flag[0], flag[1], !no.empty(), HeapRadius(much));
     const auto& all = host::Record().pours; const double t = (double)(GetTickCount64() % 1000000) / 1000;
     for (size_t i = 0; i < all.size() && i < live.size(); i++) {
-        const Pour& p = all[i]; if (live[i].there >= p.m3) continue; Flag(site, p.x, p.z, false, live[i].clock < LEAD ? HeapRadius(p.m3) : 0); if (live[i].clock < LEAD - .8 || live[i].stuck) continue;
+        const Pour& p = all[i]; if (p.there >= p.m3) continue; Flag(site, p.x, p.z, false, live[i].clock < LEAD ? HeapRadius(p.m3) : 0); if (live[i].clock < LEAD - .8 || live[i].stuck) continue;
         std::string look = "dirt"; for (const Loose& l : host::Web().loose) if (l.id == p.material) look = l.look; const float top = game::Ground(site, (float)p.x, (float)p.z); const int m = game::LoadModel(site, (folder + "economy_models/loose_" + look + ".mesh").c_str()); if (m < 0 || !std::isfinite(top)) continue;
-        for (int k = 0; k < 40; k++) {                              // what falls onto the heap
-            const double f = std::fmod(t * 1.1 + k * .6180340, 1.), a = k * 2.399963, out = .12 * std::sqrt((double)k) * (1 + f), size = .07 + .035 * (k % 5), h = 5 * (1 - f * f); Pose q{};
+        const auto Any = [](int k, double salt) { const double v = std::sin(k * 12.9898 + salt) * 43758.5453; return v - std::floor(v); }; for (int k = 0; k < 64; k++) {                              // what falls onto the heap
+            const double f = std::fmod(t * 1.1 + Any(k, 1), 1.), a = 2 * PI * Any(k, 2), out = .75 * std::sqrt(Any(k, 3)) * (.6 + .6 * f), size = .05 + .13 * Any(k, 4) * Any(k, 5), h = 5 * (1 - f * f); Pose q{};
             q.x[0] = q.y[1] = q.z[2] = (float)size; q.at[0] = p.x + out * std::cos(a); q.at[1] = top + h; q.at[2] = p.z + out * std::sin(a); game::Draw(site, m, q);
         }
     }

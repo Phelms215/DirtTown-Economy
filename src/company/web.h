@@ -5,7 +5,7 @@
 
 namespace economy {
 struct Site {
-    std::string address, title, slogan, kind, bank, text, mod;     // kind: shop, used, rental, bank, bids, page, or own: a code mod draws it
+    std::string address, title, slogan, kind, bank, text, mod;     // kind: shop, used, rental, bank, bids, loose, page, or own: a code mod draws it
     std::vector<std::string> sells;                                // categories; none: all
     std::string page, panel, ink, muted, accent, on_accent, head, on_head, font;       // "#rrggbb"; font: plain, heavy or typed
     double round = 4; bool marked = true;                          // bookmarked from the start
@@ -17,6 +17,7 @@ struct JobKind {
     std::string id, name, client, text, building;                  // building: only where one of that name stands
     double base = 0, hours = 0, needs = 0, reputation = 1, weight = .4; std::vector<std::string> maps, mods; std::vector<JobGoal> goals;       // mods: those it cannot be done without
 };
+struct Loose { std::string id, title, about, look; double price = 0; };       // material sold by the m3 and tipped where one wants it. id: the game's own name. look: sand, gravel, clay or dirt
 struct Used { std::string id, item; Cents price = 0, upkeep = 0; double part = 1; };
 struct Ware { std::string id, title, sort; Cents price = 0; };     // as the catalog has it
 
@@ -25,7 +26,7 @@ uint64_t Seed(const std::string& text, uint64_t n);
 
 class Web {
 public:
-    std::vector<Site> sites; std::vector<Bank> banks; std::vector<Category> categories; std::vector<Firm> firms; std::vector<JobKind> jobs;
+    std::vector<Site> sites; std::vector<Bank> banks; std::vector<Category> categories; std::vector<Firm> firms; std::vector<JobKind> jobs; std::vector<Loose> loose;
     std::map<std::string, std::string> placed;                     // item: category, from [place]
     void Read(const Data& d, const std::string& mod, std::vector<std::string>* wrong);         // a later file replaces what has the same address or id
     const Site* Find(const std::string& address) const;

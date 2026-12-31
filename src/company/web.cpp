@@ -11,7 +11,7 @@ template <class T, class F> static void Keep(std::vector<T>& all, const T& one, 
 
 void Web::Read(const Data& d, const std::string& mod, std::vector<std::string>* wrong) {
     auto no = [&](const std::string& w) { if (wrong) wrong->push_back(w); };
-    static const char* const KINDS[] = { "shop", "used", "rental", "bank", "bids", "page", "own" }, * const SORTS[] = { "vehicle", "trailer", "attachment", "piece" };
+    static const char* const KINDS[] = { "shop", "used", "rental", "bank", "bids", "loose", "page", "own" }, * const SORTS[] = { "vehicle", "trailer", "attachment", "piece" };
     for (const Table* t : d.All("site")) {
         Site s; s.address = Low(t->Text("address")); s.title = t->Text("title"); s.slogan = t->Text("slogan"); s.kind = t->Text("kind", "page"); s.bank = t->Text("bank"); s.text = t->Text("text"); s.sells = t->Texts("sells"); s.mod = mod;
         s.page = t->Text("page"); s.panel = t->Text("panel"); s.ink = t->Text("ink"); s.muted = t->Text("muted"); s.accent = t->Text("accent"); s.on_accent = t->Text("on_accent"); s.head = t->Text("head"); s.on_head = t->Text("on_head"); s.font = t->Text("font");
@@ -36,6 +36,11 @@ void Web::Read(const Data& d, const std::string& mod, std::vector<std::string>* 
         Keep(categories, c, [&](const Category& o) { return o.id == c.id; });
     }
     if (const Table* t = d.One("place")) for (const auto& [k, v] : t->keys) placed[k] = t->Text(k);
+    for (const Table* t : d.All("loose")) {
+        Loose l; l.id = t->Text("id"); l.title = t->Text("title", l.id); l.about = t->Text("about"); l.look = t->Text("look", "dirt"); l.price = t->Number("price", -1);
+        if (l.id.empty() || !(l.price > 0)) { no("a [[loose]] needs the game's name of a material as its id, and a price for one m3"); continue; }
+        Keep(loose, l, [&](const Loose& o) { return o.id == l.id; });
+    }
     for (const Table* t : d.All("contractor")) {
         Firm f; f.name = t->Text("name"); f.reputation = t->Number("reputation"); f.low = t->Number("low", .7); f.high = t->Number("high", 1);
         if (f.name.empty() || f.low <= 0 || f.high < f.low) { no("a [[contractor]] needs a name, and low below high"); continue; }

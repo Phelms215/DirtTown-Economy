@@ -3,6 +3,7 @@
 #include "host.h"
 #include "help.h"
 #include "hq.h"
+#include "loose.h"
 #include "browser.h"
 #include "pages.h"
 #include "ui.h"
@@ -27,7 +28,7 @@ static void Watch() {
     EnumWindows([](HWND w, LPARAM out) -> BOOL { DWORD id = 0; GetWindowThreadProcessId(w, &id); if (id != GetCurrentProcessId() || !IsWindowVisible(w) || GetWindow(w, GW_OWNER)) return TRUE; *(HWND*)out = w; return FALSE; }, (LPARAM)&h);
     if (h) game_proc = (WNDPROC)SetWindowLongPtrW(h, GWLP_WNDPROC, (LONG_PTR)Proc);
 }
-static void Show(bool on) { Watch(); escaped = false; hold = on; open = on; fresh = on; ui::Unsure(); if (on) hq::Start(""); ml->FreeMouse(MOD, on); }
+static void Show(bool on) { Watch(); escaped = false; hold = on; open = on; fresh = on; ui::Unsure(); if (on) { hq::Start(""); loose::Stop(); } ml->FreeMouse(MOD, on); }
 void Close() { if (GetTickCount64() - asked < 300) leave = true; if (open) Show(false); }
 static int Station(uintptr_t) {
     if (plain || !host::Company().Founded() || !host::Usable(nullptr)) return 2;
@@ -40,7 +41,7 @@ void Tick() { if (!ml->KeyPressed(MOD, "company")) return; const PlannerApi* pla
 bool IsOpen() { return open || GetTickCount64() - asked < 300; }
 void Open(const std::string& address) { if (host::Map().empty() || !host::Company().Founded()) return; browser::Go(address); if (!IsOpen()) Show(true); }
 void Frame(uintptr_t site) {
-    MLImGui g; const bool station = GetTickCount64() - asked < 300; if (!station && !open) { help::Frame(); hq::Frame(); return; } if (!ml->ImGui(&g)) return;
+    MLImGui g; const bool station = GetTickCount64() - asked < 300; if (!station && !open) { help::Frame(); hq::Frame(); loose::Frame(site); return; } if (!ml->ImGui(&g)) return;
     if (host::Map().empty()) { if (open) Show(false); return; }
     ImGui::SetNextFrameWantCaptureKeyboard(true);                  // or a word one types works the game and other mods as well
     paper::Begin(g); const float k = paper::S(); const ImVec2 all = ImGui::GetIO().DisplaySize; constexpr ImGuiWindowFlags FLAGS = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;

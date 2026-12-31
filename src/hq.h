@@ -9,5 +9,6 @@ void Start(const std::string& kind);                               // marking be
 const std::string& Marking();
 void Tick(uintptr_t site, const double me[3]);
 void Draw(uintptr_t site);
+void Line(uintptr_t site, int model, double x0, double z0, double x1, double z1);      // a strip that follows the ground
 void Frame();                                                      // what to do next, while marking
 }

@@ -38,7 +38,7 @@ without a price gets one by its weight, and the shop says so.
 address = "mydealer.dirt"       # no slash, no spaces. The same address as another mod's replaces that site
 title = "My Dealer"
 slogan = "Diggers and more"
-kind = "shop"                   # shop, used, rental, bank, bids, or page for words only
+kind = "shop"                   # shop, used, rental, bank, bids, loose, or page for words only
 sells = ["earth", "my_things"]  # shop, rental: its departments. Leave it out for everything
 bank = "my_bank"                # bank: whose site it is
 text = "..."                    # bank, page
@@ -48,6 +48,18 @@ round = 4                       # how round its corners are, 0 to 16
 bookmark = true
 ```
 A shop with nothing in stock is not listed. Voltline Supply, for power lines, shows up once a mod brings something for its department `electrical`.
+
+## Loose material
+What a site of the kind `loose` sells by the m3, and tips at a flag the player puts down.
+```toml
+[[loose]]
+id = "my_gravel"                # the game's own name of the material. A map that does not have it does not offer it
+title = "My gravel"
+about = "For roads."
+look = "gravel"                 # the color of what comes down: sand, gravel, clay or dirt
+price = 42                      # dollars for one m3
+```
+A price for the same name under `[materials]` in a `prices.toml` wins over this one. The price is raised where the game itself buys the material for more.
 
 ## Departments
 A thing goes in the department that `[place]` names, then the first that lists its item, then the first with a word of its name, then the one with

@@ -80,6 +80,22 @@ on_head = "#f3f6ef"
 round = 6
 
 [[site]]
+address = "pitandpile.dirt"
+title = "Pit & Pile"
+slogan = "Sand, gravel and dirt, tipped where you want it"
+kind = "loose"
+page = "#f3ecdf"
+panel = "#fffaf0"
+ink = "#33291c"
+muted = "#85755c"
+accent = "#b06a1f"
+on_accent = "#ffffff"
+head = "#4a3a26"
+on_head = "#f0c36a"
+font = "heavy"
+round = 3
+
+[[site]]
 address = "voltline.dirt"
 title = "Voltline Supply"
 slogan = "Poles, wire, insulators and transformers"
@@ -270,6 +286,42 @@ id = "supplies"
 title = "Everything else"
 sort = "piece"
 rest = true
+
+# ---- loose material, by the m3. id: the game's own name. A map that does not have it does not offer it. look: the color of what comes down
+[[loose]]
+id = "gravel"
+title = "Gravel"
+about = "For roads, pads and under a slab. It packs hard."
+look = "gravel"
+price = 42
+
+[[loose]]
+id = "sand"
+title = "Sand"
+about = "Easy to spread and level. For bedding pipes, and for filling gaps."
+look = "sand"
+price = 34
+
+[[loose]]
+id = "dirt"
+title = "Fill dirt"
+about = "The cheapest way to raise ground or fill a hole."
+look = "dirt"
+price = 18
+
+[[loose]]
+id = "topsoil"
+title = "Topsoil"
+about = "The dark layer on top, for finishing a yard."
+look = "dirt"
+price = 36
+
+[[loose]]
+id = "clay"
+title = "Clay"
+about = "Holds its shape and keeps water in. Heavy to dig."
+look = "clay"
+price = 26
 
 # ---- who else bids. low and high: the part of a client's budget they ask for
 [[contractor]]

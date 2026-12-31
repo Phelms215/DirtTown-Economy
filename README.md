@@ -18,7 +18,7 @@ Made for Dirt Town 0.2.0 (`8bc760ee0dcf`). On another version Economy stays off 
 |---|---|
 | `F2` | opens and closes your company's window |
 | `F3` | shows and hides the key list at the right edge of the screen |
-| `U` | while you mark an area of your headquarters: sets a corner where you stand |
+| `U` | puts down the delivery flag for loose material. While you mark an area of your headquarters: sets a corner where you stand |
 
 They are in `mod_configs\economy.ini` in the game's folder. The window has a **Help** page under your office.
 
@@ -29,6 +29,10 @@ game's file and comes back when you play without a company.
 
 **Machines.** What you order is set down near you, or waits at the depot. Each vehicle or trailer you own takes a space in the garage. You can hire
 any of them by the hour. **Fleet** sends a machine to another map, with what is in its bed and what lies on it.
+
+**Loose material.** **Pit & Pile** sells gravel, sand, fill dirt, topsoil and clay by the m3, as far as the map you are on has them. Say how much, up to
+200 m3 at once, and the window closes. A flag shows where you look: `U` puts it down and pays, and the material is tipped there, a heap that grows within
+seconds. More takes longer. It never costs less than the game pays for it at a selling point.
 
 **Work.** The map's own jobs pay the company. On **BidBoard** clients put jobs out for bids: you name a price, and so do other contractors. Economy
 brings no such jobs itself. They come with mods that build something, such as Lines & Power and Concrete & Asphalt, and one contract in here waits for those

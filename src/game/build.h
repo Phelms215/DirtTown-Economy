@@ -23,6 +23,7 @@ struct GameBuild {
     uint32_t poses;                                               // 0x160 bytes per machine
     Call store_draw; Routine store_draw_fn;
     uint32_t grid;                                                // the ground
+    Routine cell, set_cell;                                       // one of its cells: 32 bytes, a base height, its layers' materials at +0xC, their thicknesses at +0x10
     uint32_t recovery; Routine recover;                           // what the game takes from the account for a machine sent back, and the routine that takes it
     uint32_t account;                                             // five doubles: the balance, then what jobs paid, what was sold, what recovery and deliveries took, all since the map opened
     Call account_read, account_write[2]; Routine account_read_fn, account_write_fn;      // from and to the player's owned.toml
@@ -59,7 +60,7 @@ inline const GameBuild kBuilds[] = {
       { 0xFA56B0, "4157415641554154555756534881ec68" },
       0x20952E0, 0x171B0,
       { 0x1375426, 0x136D410 }, { 0x136D410, "4157415641554154555756534881ecf8" },
-      0x3978,
+      0x3978, { 0x8F9FB0, "5756534c8b89580800" }, { 0x914620, "4157415641554154555756534883ec48" },
       0x2CB8, { 0xD5AA00, "534883ec304989ca80b940070100000f" },
       0x114D0, { 0x96A478, 0xB704A0 }, { { 0x97A21A, 0xB6EA10 }, { 0x97B7F6, 0xB6EA10 } }, { 0xB704A0, "534883ec50488d4c2430e851f5ffff48" }, { 0xB6EA10, "56534883ec684889cac5f910d1488d4c" },
       { 0x93F0A7, 0x12E7070 }, 0xE8, 0x100, { 0x1C6, 0x1D0, 0x1CE }, 0x22BA728, 0x1D25678, 0x1D25670, 0x22BA7A0,

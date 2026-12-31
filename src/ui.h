@@ -21,6 +21,7 @@ int Choice(const std::vector<std::string>& names, int now, int id);             
 bool Slide(const char* id, const std::string& label, float* v, const std::string& value);  // 0 to 1
 struct Card { explicit Card(const char* id, float w = 0); ~Card(); };                      // a panel as high as what is in it
 bool Ware(const char* id, const std::string& item, int shape, const std::string& title, const std::string& small, const std::string& right, const std::string& under, bool open);    // a line of a shop. the item's picture, or by its shape a drawing: 0 vehicle, 1 trailer, 2 attachment, 3 piece
+constexpr int HEAP = 4;                                            // from here on the shapes are heaps: sand, gravel, clay, dirt
 void Photo(const std::string& item, float high);                   // its picture, large. Nothing where there is none
 void Tag(const std::string& t);                                   // a small filled label
 struct Style { Style(); ~Style(); ImGuiStyle was; };               // the paper style, where the loader has not put it on

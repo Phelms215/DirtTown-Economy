@@ -24,7 +24,7 @@ help = "Shows and hides the key list at the right edge of the screen."
 [[setting]]
 name = "mark"
 default = "U"
-help = "While you mark an area of your headquarters: sets a corner where you stand."
+help = "Puts down the flag for loose material you ordered. While you mark an area of your headquarters: sets a corner where you stand."
 
 [[setting]]
 name = "write how long it takes into the log"

@@ -3,6 +3,7 @@
 #include "../../third_party/modloader/modloader.h"
 #include "../company/bed.h"
 #include "../company/company.h"
+#include "../company/heap.h"
 #include "build.h"
 #include "imgui.h"
 #include <string>
@@ -41,6 +42,12 @@ bool ReadBed(uintptr_t site, size_t bed, economy::Bed* out);      // false: it h
 bool LayBed(uintptr_t site, size_t bed, const economy::Bed& load);        // in place of what is in it; its size must be the same
 std::string MaterialName(uintptr_t site, int number);
 int Material(uintptr_t site, const char* name);                  // its number on this map, or -1
+double Weight(uintptr_t site, int material);                      // kg in a m3 as it lies on the ground, 0 when unknown
+double Worth(uintptr_t site, int material);                       // dollars the game's selling points give for a m3, 0 when unknown
+// the ground, cell by cell
+float CellSize(uintptr_t site);                                   // 0: it cannot be read here
+bool Cell(uintptr_t site, double x, double z, economy::Sheet out[4], float* base);
+bool SetCell(uintptr_t site, double x, double z, const economy::Sheet in[4]);
 // The game's one balance: its store, deliveries, recovery and jobs all go through it. While the company holds it, the balance is
 // the company's money, and owned.toml keeps being written with what the player had of their own.
 enum { TILL_JOBS, TILL_SOLD, TILL_RECOVERY, TILL_DELIVERY, TILL_SHOP, TILL_KINDS };

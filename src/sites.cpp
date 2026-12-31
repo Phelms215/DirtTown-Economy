@@ -2,7 +2,11 @@
 #include "browser.h"
 #include "catalog.h"
 #include "fleet.h"
+#include "company/heap.h"
+#include "game/game.h"
 #include "host.h"
+#include "loose.h"
+#include "screen.h"
 #include <algorithm>
 #include <cmath>
 
@@ -70,6 +74,27 @@ static void UsedLot(const Where& w, const Site&) {
         if (Line(*i, u.id, sold ? "sold" : std::string(state) + ", new " + Dollars(i->price), sold ? "SOLD" : Dollars(u.price), sold ? "" : "+ " + Dollars(u.upkeep) + "/h repairs") && !sold) { ui::Card card("##open"); ui::Photo(i->id, 200); About(*i); ImGui::PushID(u.id.c_str()); Row("Less than a new one", Dollars(i->price - u.price)); fleet::Deal d; d.price = u.price; d.upkeep = u.upkeep; d.once = u.id; Buttons(w, *i, false, d, &order); ImGui::PopID(); }
     }
     ImGui::EndChild(); Place(w, order);
+}
+
+// ---- loose material by the m3
+static void Yard(const Where& w) {
+    static std::string on; static float slid = -1; const economy::Company& c = host::Company(); bool any = false;
+    Note("Say how much, then put up the delivery flag where you want it. It is tipped there within seconds. More takes longer."); ui::Gap(2);
+    if (ImGui::BeginChild("##yard")) for (const Loose& l : host::Web().loose) {
+        const int number = w.site ? game::Material(w.site, l.id.c_str()) : -1; if (w.site && number < 0) continue; any = true;
+        static const char* const LOOKS[] = { "sand", "gravel", "clay", "dirt" }; int look = 3; for (int i = 0; i < 4; i++) if (l.look == LOOKS[i]) look = i;
+        const double each = loose::Price(w.site, l), kg = game::Weight(w.site, number); ImGui::PushID(l.id.c_str());
+        if (ui::Ware("##l", l.id, ui::HEAP + look, l.title, kg > 0 ? Count(std::round(kg / 100) / 10) + " t in a m3" : "", Dollars(std::llround(each * 100)) + " /m3", "", on == l.id)) on = on == l.id ? "" : l.id;
+        if (on == l.id) {
+            ui::Card card("##open"); if (!l.about.empty()) Note(l.about, paper::kInk); if (slid < 0) slid = .22f; const double raw = loose::LEAST + (loose::MOST - loose::LEAST) * slid * slid, m3 = raw < 20 ? std::round(raw) : std::round(raw / 5) * 5;
+            ui::Slide("##much", "Amount", &slid, Count(m3) + " m3"); if (kg > 0) Row("Weight", Count(std::round(m3 * kg / 100) / 10) + " t"); Row("The heap", Count(std::round(HeapRadius(m3) * 20) / 10) + " m wide, " + Count(std::round(HeapHeight(m3) * 10) / 10) + " m high");
+            const Cents bill = std::llround(each * m3) * 100; Row("Together", Dollars(bill), bill > c.Money() ? paper::kRed : paper::kInk);
+            if (!w.site) Note("You can order it when you are on the map where you need it."); else if (w.station) Note("Open your company's window on foot to order it: you have to stand where it goes."); else if (bill > c.Money()) Note("You cannot have it now: the company is " + Dollars(bill - c.Money()) + " short.", paper::kRed);
+            else if (game::CellSize(w.site) <= 0) Note("It cannot be delivered with this version of the game.", paper::kRed); else if (Button("Show where it goes", true)) { loose::Start(l, m3); screen::Close(); }
+        }
+        ImGui::PopID();
+    }
+    if (!any) Note("This map has none of what we sell."); ImGui::EndChild();
 }
 
 // ---- banks
@@ -158,7 +183,7 @@ std::vector<std::pair<std::string, std::string>> Parts(const Site& s) {
     return { { "", With("Open for bids", n[(int)Stage::tender]) }, { "offers", With("To sign", n[(int)Stage::offered]) }, { "underway", With("Under way", n[(int)Stage::active]) }, { "done", "Finished" } };
 }
 void Draw(const Where& w, const Site& s, const std::string& path) {
-    if (s.kind == "shop" || s.kind == "rental") Shop(w, s, path); else if (s.kind == "used") UsedLot(w, s); else if (s.kind == "bank") { if (ImGui::BeginChild("##bank")) Bank(s); ImGui::EndChild(); } else if (s.kind == "bids") Bids(w, path); else Note(s.text, paper::kInk);
+    if (s.kind == "shop" || s.kind == "rental") Shop(w, s, path); else if (s.kind == "used") UsedLot(w, s); else if (s.kind == "bank") { if (ImGui::BeginChild("##bank")) Bank(s); ImGui::EndChild(); } else if (s.kind == "bids") Bids(w, path); else if (s.kind == "loose") Yard(w); else Note(s.text, paper::kInk);
 }
 
 // ---- the first page

@@ -22,7 +22,7 @@ static uint8_t Pace(uintptr_t, uintptr_t);
 static uint8_t (*orig_pace)(uintptr_t, uintptr_t);
 static uintptr_t renderer = 0;
 static bool pictures_ready = false;
-static bool beds_ready = false, tasks_ready = false;
+static bool beds_ready = false, tasks_ready = false, cells_ready = false;
 template <class F> static F Fn(const Routine& r) { return reinterpret_cast<F>(ml->game + r.rva); }
 
 static void Frame(uintptr_t site) {
@@ -48,6 +48,7 @@ bool Init(const MLApi* api, const char* name, void (*on_frame)(uintptr_t)) {
         || !ml->HookCall(mod, B->frame.site, B->frame.target, (void*)&Frame, (void**)&orig_frame)
         || !ml->HookCall(mod, B->store_draw.site, B->store_draw.target, (void*)&Store, (void**)&orig_store)) { ml->Log(mod, "off: a call of the game could not be hooked"); B = nullptr; return false; }
     beds_ready = Matches(ml->game, B->bed_owner) && Matches(ml->game, B->bed_lay); if (!beds_ready) ml->Log(mod, "loose loads stay behind when a truck leaves");
+    cells_ready = Matches(ml->game, B->cell) && Matches(ml->game, B->set_cell); if (!cells_ready) ml->Log(mod, "loose material cannot be delivered");
     tasks_ready = Matches(ml->game, B->task_done) && Matches(ml->game, B->task_pay); if (!tasks_ready) ml->Log(mod, "the map's jobs cannot be told apart: an older save may be paid for one again");
     pictures_ready = Matches(ml->game, B->pace_fn) && Matches(ml->game, B->picture) && ml->HookCall(mod, B->pace.site, B->pace.target, (void*)&Pace, (void**)&orig_pace);
     if (!pictures_ready) ml->Log(mod, "the shops show drawings in place of pictures");
@@ -423,6 +424,26 @@ bool Inside(uintptr_t site, float x, float z) {
     Grid g; uintptr_t at; __try { if (!ReadGrid(site, &g, &at)) return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return true; }
     const float ix = std::floor(x / g.cell) - (float)g.ox, iz = std::floor(z / g.cell) - (float)g.oz; return ix >= 0 && iz >= 0 && ix < (float)g.w && iz < (float)g.h;
 }
+float CellSize(uintptr_t site) { Grid g; uintptr_t at; if (!cells_ready) return 0; __try { return ReadGrid(site, &g, &at) ? g.cell : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+static bool ReadCell(uintptr_t site, double x, double z, uint32_t* n, uint8_t raw[32]) {      // 32 bytes: a base height, the materials of its layers at +0xC, five bits each and three of a state of the game's own, their thicknesses at +0x10
+    Grid g; uintptr_t at; if (!cells_ready || !ReadGrid(site, &g, &at)) return false; const double ix = std::floor(x / g.cell) - g.ox, iz = std::floor(z / g.cell) - g.oz; if (!(ix >= 0 && iz >= 0 && ix < g.w && iz < g.h)) return false;
+    *n = (uint32_t)iz * g.w + (uint32_t)ix; const uint8_t* p = Fn<const uint8_t* (*)(uintptr_t, uint32_t)>(B->cell)(at, *n); if (!p) return false; memcpy(raw, p, 32); return true;
+}
+bool Cell(uintptr_t site, double x, double z, economy::Sheet out[4], float* base) {
+    uint32_t n; alignas(16) uint8_t raw[32]; __try { if (!ReadCell(site, x, z, &n, raw)) return false; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    memcpy(base, raw, 4); for (int i = 0; i < 4; i++) { out[i].material = raw[0xC + i] & 31; out[i].extra = raw[0xC + i] >> 5; memcpy(&out[i].thick, raw + 0x10 + 4 * i, 4); } return true;
+}
+bool SetCell(uintptr_t site, double x, double z, const economy::Sheet in[4]) {
+    uint32_t n; alignas(16) uint8_t raw[32];
+    __try {
+        if (!ReadCell(site, x, z, &n, raw)) return false; const uint64_t many = At<uint64_t>(site + B->materials + 8);
+        for (int i = 0; i < 4; i++) {
+            if (!(in[i].thick >= 0) || !std::isfinite(in[i].thick) || in[i].material < 0 || in[i].material > 31 || (in[i].thick > 0 && (uint64_t)in[i].material >= many)) return false;
+            raw[0xC + i] = (uint8_t)(in[i].material | (in[i].extra & 7) << 5); memcpy(raw + 0x10 + 4 * i, &in[i].thick, 4);
+        }
+        Fn<void (*)(uintptr_t, uint32_t, const void*)>(B->set_cell)(site + B->grid, n, raw); return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 // A bed is a small ground of its own: 0x108 its size in cells, 0x118 how large one is, 0x128 the cells, as the ground's; 0x190 the m3 of each material that is in no cell.
 constexpr size_t BED = 0x340;
 size_t Beds(uintptr_t site) { return beds_ready ? (size_t)At<uint64_t>(site + B->beds + 8) : 0; }
@@ -456,6 +477,11 @@ bool LayBed(uintptr_t site, size_t bed, const economy::Bed& load) {
 }
 static bool NameAt(uintptr_t site, int number, char out[64]) { __try { if (number < 0 || (uint64_t)number >= At<uint64_t>(site + B->materials + 8)) return false; const char* s = At<const char*>(At<uintptr_t>(site + B->materials) + (size_t)number * MATERIAL); int i = 0; for (; i < 63 && s[i]; i++) out[i] = s[i]; out[i] = 0; return i > 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 std::string MaterialName(uintptr_t site, int number) { char s[64]; return B && NameAt(site, number, s) ? s : ""; }
+static float OfMaterial(uintptr_t site, int number, size_t at) {
+    if (!B || number < 0) return 0; __try { if ((uint64_t)number >= At<uint64_t>(site + B->materials + 8)) return 0; const float v = At<float>(At<uintptr_t>(site + B->materials) + (size_t)number * MATERIAL + at); return v > 0 && std::isfinite(v) ? v : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+double Weight(uintptr_t site, int number) { return std::max(OfMaterial(site, number, 0xBC), OfMaterial(site, number, 0xC0)); }      // packed, and as it is tipped
+double Worth(uintptr_t site, int number) { return Weight(site, number) / 1000 * OfMaterial(site, number, 0xC4); }      // its price is for a ton
 int Material(uintptr_t site, const char* name) {
     if (!B) return -1;
     __try {

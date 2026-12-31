@@ -67,6 +67,10 @@ static void Shape(ImDrawList* dl, ImVec2 a, float w, float h, int shape, ImU32 c
     if (shape == 0) { Box(.1f, .34f, .58f, .68f); Box(.62f, .24f, .86f, .68f); Wheel(.24f); Wheel(.5f); Wheel(.75f); }
     else if (shape == 1) { Box(.22f, .4f, .9f, .66f); dl->AddLine(ImVec2(X(.06f), Y(.64f)), ImVec2(X(.24f), Y(.6f)), c, h * .06f); Wheel(.6f); Wheel(.76f); }
     else if (shape == 2) { const ImVec2 q[] = { ImVec2(X(.22f), Y(.26f)), ImVec2(X(.78f), Y(.26f)), ImVec2(X(.7f), Y(.76f)), ImVec2(X(.34f), Y(.76f)) }; dl->AddConvexPolyFilled(q, 4, c); for (int i = 0; i < 4; i++) dl->AddLine(ImVec2(X(.38f + .1f * i), Y(.76f)), ImVec2(X(.38f + .1f * i), Y(.9f)), c, h * .06f); }
+    else if (shape >= HEAP) {                                      // a heap, in the color of what it is
+        static const ImU32 COLORS[] = { IM_COL32(214, 184, 122, 255), IM_COL32(142, 140, 134, 255), IM_COL32(168, 104, 66, 255), IM_COL32(98, 72, 48, 255) }; const ImU32 on = COLORS[std::min(shape - HEAP, 3)]; ImVec2 q[] = { ImVec2(X(.06f), Y(.86f)), ImVec2(X(.3f), Y(.44f)), ImVec2(X(.44f), Y(.27f)), ImVec2(X(.56f), Y(.27f)), ImVec2(X(.7f), Y(.44f)), ImVec2(X(.94f), Y(.86f)) };
+        dl->AddConvexPolyFilled(q, 6, on); for (int i = 0; i < 26; i++) { const float t = std::fmod(i * .618f, 1.f), v = std::sqrt(std::fmod(i * .7549f + .1f, 1.f)), px = .5f + (t - .5f) * .8f * v, py = .3f + .53f * v; dl->AddCircleFilled(ImVec2(X(px), Y(py)), h * .022f, i % 2 ? IM_COL32(255, 255, 255, 60) : IM_COL32(0, 0, 0, 60)); }
+    }
     else { Box(.2f, .5f, .5f, .8f); Box(.53f, .5f, .83f, .8f); Box(.36f, .18f, .66f, .47f); }
 }
 bool Ware(const char* id, const std::string& item, int shape, const std::string& title, const std::string& small, const std::string& right, const std::string& under, bool open) {

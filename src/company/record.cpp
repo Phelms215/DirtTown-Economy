@@ -9,6 +9,7 @@ std::string Record::Save() const {
         Table& o = d.Add("tag"); o.Set("id", (double)id).Set("item", t.item).Set("asset", t.asset).Set("with", t.with).Set("at", Array{ t.at[0], t.at[1], t.at[2] }).Set("site", t.site).Set("paid", t.paid);
         for (const auto& [k, v] : t.notes) o.Set("x." + k, v);     // so that no note can be taken for one of ours
     }
+    for (const Pour& p : pours) d.Add("pour").Set("material", p.material).Set("at", Array{ p.x, p.z }).Set("m3", p.m3).Set("there", p.there);
     return Write(d);
 }
 bool Record::Load(const std::string& text, std::string* why) {
@@ -23,6 +24,7 @@ bool Record::Load(const std::string& text, std::string* why) {
         for (const auto& [k, v] : t->keys) if (k.rfind("x.", 0) == 0) g.notes[k.substr(2)] = t->Text(k);
         r.next = std::max(r.next, g.id + 1); r.tags.emplace(g.id, std::move(g));
     }
+    for (const Table* t : d.All("pour")) { Pour p; const auto at = t->Numbers("at"); p.material = t->Text("material"); p.m3 = t->Number("m3"); p.there = t->Number("there"); if (at.size() == 2 && !p.material.empty() && p.m3 > p.there && p.there >= 0) { p.x = at[0]; p.z = at[1]; r.pours.push_back(p); } }
     r.next = std::max(r.next, (uint32_t)d.top.Number("next", 1)); *this = std::move(r); return true;
 }
 }

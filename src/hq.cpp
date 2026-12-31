@@ -31,7 +31,7 @@ void Tick(uintptr_t site, const double at[3]) {
     if (key) Mark(site);
 }
 
-static void Line(uintptr_t site, int model, double x0, double z0, double x1, double z1) {     // a strip that follows the ground
+void Line(uintptr_t site, int model, double x0, double z0, double x1, double z1) {     // a strip that follows the ground
     const double len = std::hypot(x1 - x0, z1 - z0); const int n = std::max(1, (int)std::ceil(len / 2)); if (len < .1) return;
     double p0[3] = { x0, game::Ground(site, (float)x0, (float)z0), z0 };
     for (int i = 1; i <= n; i++) {

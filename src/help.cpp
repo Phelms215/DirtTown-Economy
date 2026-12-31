@@ -34,11 +34,12 @@ void Frame() {
 
 void Page() {
     auto Part = [](const char* title, const std::string& text) { ui::Sub(title); ui::Note(text, paper::kInk); };
-    ui::Sub("Keys"); ui::Row("Open and close this window", Key("company")); ui::Row("Show and hide the key list at the edge of the screen", Key("help")); ui::Row("Mark a corner of an area of your headquarters", Key("mark"));
+    ui::Sub("Keys"); ui::Row("Open and close this window", Key("company")); ui::Row("Show and hide the key list at the edge of the screen", Key("help")); ui::Row("Put down the delivery flag, or mark a corner of an area of your headquarters", Key("mark"));
     if (ui::Button(shown ? "Hide the key list" : "Show the key list")) Set(!shown);
     ui::Note("The keys can be changed in mod_configs\\economy.ini in the game's folder.");
     Part("Money", "The money you see is the company's, on every map. The map's own jobs, material you sell, recovery and deliveries all go through it. A job is paid once: if you load an older save and do it again, it brings nothing.");
     Part("Getting machines", "Buy them new or used, or hire them by the hour. Each vehicle or trailer you own takes a space in the garage. What you buy is set down near you, or waits at the depot until you ask for it under Fleet.");
+    Part("Loose material", "Pit & Pile sells sand, gravel and dirt by the m3. Say how much, then look at the spot where you want it and press " + Key("mark") + ". You pay then, and it is tipped at the flag. Keep clear of it: it does not come down while you stand there.");
     Part("Work", "On BidBoard you name a price for a job. If you win it, sign it and go to its map. When all that is asked for is there, hand it over on BidBoard. Hours count only while you are on that map. Most jobs come with other mods, and a job shows which mod it needs.");
     Part("Moving machines", "Under Fleet, send a machine to another map. What lies in its bed and on it goes along. Get out of it first. It is set down near you when you get to that map.");
     Part("Headquarters", "On your home map you can mark areas. A garage gives more spaces, a yard makes building goods cheaper, an office lets you run more contracts at once.");

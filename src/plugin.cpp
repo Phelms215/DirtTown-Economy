@@ -6,6 +6,7 @@
 #include "help.h"
 #include "host.h"
 #include "hq.h"
+#include "loose.h"
 #include "mods.h"
 #include "screen.h"
 #include "start.h"
@@ -44,7 +45,7 @@ static Clock tick_clock{ "tick" }, draw_clock{ "draw" }, window_clock{ "window" 
 
 static bool Shared() { int player = 0; return ml->Session(&player) != 0; }
 static void Frame(uintptr_t site) { if (!site || !hosted || Shared()) return; window_clock.Start(); screen::Frame(site); window_clock.Stop(); }
-static void Draw(uintptr_t site) { if (!hosted || shared || site != open_site) return; draw_clock.Start(); hq::Draw(site); draw_clock.Stop(); }
+static void Draw(uintptr_t site) { if (!hosted || shared || site != open_site) return; draw_clock.Start(); hq::Draw(site); loose::Draw(site); draw_clock.Stop(); }
 static void Tick(uintptr_t site) {
     static bool met = false; if (!met) {
         met = true; host::Meet();
@@ -53,11 +54,11 @@ static void Tick(uintptr_t site) {
     if (trouble) { Off(site); return; } if (!site) return;
     if (site != open_site) { open_site = site; ticks = 0; hosted = false; }
     shared = Shared(); if (shared) { static bool said = false; game::TillBack(site); if (!said) { said = true; ml->Toast("Economy does nothing in multiplayer"); ml->Log(MOD, "it does nothing in multiplayer"); } return; }
-    if ((!hosted && ++ticks == 60) || (hosted && host::Waiting(site))) { hosted = true; host::Site(site); fleet::Site(); hq::Site(); screen::Site(); }      // by now a new map has its names
+    if ((!hosted && ++ticks == 60) || (hosted && host::Waiting(site))) { hosted = true; host::Site(site); fleet::Site(); hq::Site(); loose::Site(); screen::Site(); }      // by now a new map has its names
     if (!hosted) return;
     static unsigned n = 0; if (char s[16]; n++ % 60 == 0) timed = ml->Setting(MOD, "write how long it takes into the log", s, sizeof s) && s[0] == 'y';
     tick_clock.Start(); host::Tick(site); tick_clock.Lap("host"); screen::Tick(); if (const HandToolsApi* hand = host::HandTools(); hand && hand->version >= 2 && screen::IsOpen()) hand->Rest(); tick_clock.Lap("screen"); help::Tick(); tick_clock.Lap("help"); double me[3];
-    if (ml->PlayerPos(site, me) && !host::Map().empty()) { fleet::Tick(site, me); tick_clock.Lap("fleet"); hq::Tick(site, me); tick_clock.Lap("hq"); }
+    if (ml->PlayerPos(site, me) && !host::Map().empty()) { fleet::Tick(site, me); tick_clock.Lap("fleet"); if (loose::Placing()) loose::Tick(site, me); else hq::Tick(site, me); tick_clock.Lap("hq"); loose::Run(site, me); tick_clock.Lap("loose"); }
     tick_clock.Stop();
 }
 
@@ -71,7 +72,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID) {
     if (ml->version < 5) { ml->Log(MOD, "off: it needs Dirt Town Mod Loader 4.0 or newer"); return TRUE; }
     const std::string folder = Folder(h);
     if (game::Init(ml, MOD, Draw)) {
-        mods::Init(folder); api::Init(ml, MOD); host::Init(ml); fleet::Init(ml, MOD); hq::Init(ml, MOD, folder.c_str()); browser::Init(ml, MOD); screen::Init(ml, MOD); start::Init(ml, MOD);
+        mods::Init(folder); api::Init(ml, MOD); host::Init(ml); fleet::Init(ml, MOD); hq::Init(ml, MOD, folder.c_str()); loose::Init(ml, MOD, folder.c_str()); browser::Init(ml, MOD); screen::Init(ml, MOD); start::Init(ml, MOD);
         ml->Subscribe(MOD, ML_FRAME, (void*)&Frame);
     } else { trouble = "The game was updated and Economy does not know this version yet"; hint = "Your company is kept as it is. Look for a newer Economy"; }
     if (!ml->Subscribe(MOD, ML_TICK, (void*)&Tick)) ml->Log(MOD, "off: the loader does not call it"); else if (!trouble) ml->Log(MOD, "ready");

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <map>
 #include <set>
+#include <vector>
 
 namespace economy {
 struct Tag {                                                       // one machine or thing that stands on the map
@@ -12,8 +13,10 @@ struct Tag {                                                       // one machin
     double at[3] = {}; bool site = false, paid = false;            // site: it belongs to the map
     std::map<std::string, std::string> notes;
 };
+struct Pour { std::string material; double x = 0, z = 0, m3 = 0, there = 0; };       // loose material that is being tipped: how much in all, and how much of it is on the ground
 class Record {
 public:
+    std::vector<Pour> pours;
     std::string world;                                             // the play-through: all saves that come from one start of the map
     double sold = 0;                                               // cents of material sold by the time of this save
     std::set<std::string> laid;                                    // contracts whose site was prepared here

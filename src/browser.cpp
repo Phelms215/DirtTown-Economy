@@ -38,11 +38,22 @@ std::vector<const economy::Site*> All() { std::vector<const economy::Site*> v; f
 // ---- bookmarks: a list of the player's own once they change one
 static std::vector<std::string> marks; static std::string marks_of; static bool marks_own = false;
 static std::string MarksFile() { return host::Home() + "/browser.toml"; }
-static void Marks() {
-    const std::string of = host::Home() + "|" + std::to_string(host::Web().sites.size()) + "|" + host::Slug(); if (of == marks_of) return; marks_of = of; marks.clear(); std::string t, why; Data d; marks_own = ReadFile(MarksFile(), &t) && Parse(t, &d, &why) && d.top.Find("bookmarks");
-    if (marks_own) marks = d.top.Texts("bookmarks"); else { marks.push_back("office"); marks.push_back(HOME_SITE); for (const economy::Site& s : host::Web().sites) if (s.marked) marks.push_back(s.address);  }
+static std::vector<std::string> marks_seen;                       // sites that were put in once by themselves: one the player took out stays out
+static void SaveMarks() {
+    Data d; const auto list = [](const std::vector<std::string>& v) { Array l; for (const std::string& m : v) l.push_back(m); return l; };
+    d.top.Set("bookmarks", list(marks)); d.top.Set("seen", list(marks_seen)); std::string why; SaveSafely(MarksFile(), Write(d), &why);
 }
-static void Mark(const std::string& a) { const auto i = std::find(marks.begin(), marks.end(), a); if (i == marks.end()) marks.push_back(a); else marks.erase(i); marks_own = true; Data d; Array l; for (const std::string& m : marks) l.push_back(m); d.top.Set("bookmarks", l); std::string why; SaveSafely(MarksFile(), Write(d), &why); }
+static void Marks() {
+    const std::string of = host::Home() + "|" + std::to_string(host::Web().sites.size()) + "|" + host::Slug(); if (of == marks_of) return; marks_of = of; marks.clear(); marks_seen.clear();
+    std::string t, why; Data d; marks_own = ReadFile(MarksFile(), &t) && Parse(t, &d, &why) && d.top.Find("bookmarks");
+    std::vector<std::string> now; for (const economy::Site& s : host::Web().sites) if (s.marked) now.push_back(s.address);
+    if (!marks_own) { marks = { "office", HOME_SITE }; marks.insert(marks.end(), now.begin(), now.end()); marks_seen = now; return; }
+    marks = d.top.Texts("bookmarks"); marks_seen = d.top.Texts("seen"); const bool old = !d.top.Find("seen");      // an older list: Economy's own were in it from the start
+    for (const economy::Site& s : host::Web().sites) if (s.marked && std::find(marks_seen.begin(), marks_seen.end(), s.address) == marks_seen.end()) {
+        marks_seen.push_back(s.address); if ((!old || s.mod != "economy") && std::find(marks.begin(), marks.end(), s.address) == marks.end()) marks.push_back(s.address);
+    }
+}
+static void Mark(const std::string& a) { const auto i = std::find(marks.begin(), marks.end(), a); if (i == marks.end()) marks.push_back(a); else marks.erase(i); marks_own = true; SaveMarks(); }
 
 static ImU32 Hex(const std::string& t, ImU32 other) { if (t.size() != 7 || t[0] != '#') return other; const unsigned long v = strtoul(t.c_str() + 1, nullptr, 16); return IM_COL32((v >> 16) & 255, (v >> 8) & 255, v & 255, 255); }
 static ui::Look LookOf(const economy::Site& s) {

@@ -20,8 +20,9 @@ struct Asset {
     std::string map, to;                                           // where it is; on the road: where from and where to
     Cents value = 0, rate = 0;                                     // what it cost; per hour: its hire, or the repairs of a used one
     double hours = 0;                                              // rented hours not billed yet
-    bool parks = false;                                            // a vehicle or trailer: an owned one takes a space
+    bool parks = false;                                            // a vehicle or trailer: it counts towards the most the game has on one map
     std::string cargo;                                             // what it carries on the road, as text only its mod reads
+    std::set<std::string> old;                                     // maps it was called away from while they were shut: their saves still have it standing there
     bool operator==(const Asset&) const = default;
 };
 
@@ -100,6 +101,14 @@ public:
     bool Arrive(const std::string& id, std::string* cargo);        // cargo is handed over once
     bool ToDepot(const std::string& id);
     bool Stay(const std::string& id);                              // it could not leave after all
+    // Packing for a map: from the depot, from the road, or from a map that is not open. What it carries there stays behind, for nobody can read it now
+    bool Pack(const std::string& id, const std::string& to);
+    bool Left(const std::string& id, const std::string& map) const;      // the one that stands in that map's save is the old one: ours was called away
+    void Renew(const std::string& id, const std::string& map);     // it came back to where its old one stood: from now on the one there is it
+    void Forget(const std::string& map);                           // that map was saved without them
+    int Bound(const std::string& map) const;                       // vehicles and trailers of ours that are there or on their way
+    std::set<std::string> clear;                                   // maps whose own machines are to go when they open
+    std::set<std::string> leave;                                   // maps where the player chose to leave them
     void Load_(const std::string& id, const std::string& cargo);   // what it carries on the road, or has mounted on it at the depot
     bool Goods(const std::string& name, Cents price, const std::string& map);     // things that are used up: paid for, not kept in the books as machines
     // What stands on the open map right now. A new one is taken from the depot if one of its sort waits there, or bought, and
@@ -134,11 +143,9 @@ public:
     std::vector<std::string> News();                               // what the player should hear about, once
 
     // ---- the headquarters
-    static constexpr int BASE_SPACES = 3, BASE_JOBS = 2;
+    static constexpr int BASE_JOBS = 2;
     const std::vector<Area>& Areas() const { return areas; }
     double M2(const std::string& kind) const;
-    int Spaces() const;                                            // vehicles and trailers it can own: the garage
-    int Parked() const;
     int Jobs() const;                                              // contracts at once: the office
     int Working() const;
     double GoodsPart() const;                                      // of the full price: the yard

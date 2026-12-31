@@ -1,4 +1,5 @@
 #include "loose.h"
+#include "api.h"
 #include "catalog.h"
 #include "company/heap.h"
 #include "game/game.h"
@@ -15,7 +16,7 @@ using namespace economy;
 static const MLApi* ml; static const char* MOD; static std::string folder;
 static bool placing = false; static Loose what; static double much = 0; static double flag[2]; static std::string no;      // no: why it cannot go there
 constexpr double PI = 3.14159265358979, REACH = 45, LEAD = 3; constexpr int STEP = 6;      // LEAD: s until the first of it comes. STEP: ticks
-struct Live { double clock = 0; bool stuck = false; }; static std::vector<Live> live;
+struct Live { double clock = 0; bool stuck = false, asked = false; uint32_t order = 0; }; static std::vector<Live> live;      // order: another mod is bringing it
 
 void Init(const MLApi* a, const char* m, const char* f) { ml = a; MOD = m; folder = f; }
 void Site() { placing = false; live.clear(); }
@@ -77,7 +78,9 @@ void Run(uintptr_t site, const double me[3]) {
             p.there = std::clamp(Lying(land, p.x, p.z, m, HeapReach(p.m3)) - p.had, 0., p.m3); ml->Log(MOD, "%.1f of %.0f m3 of %s have come, the rest is on its way", p.there, p.m3, p.material.c_str()); if (p.m3 - p.there < .05) p.there = p.m3; }
     }
     for (size_t i = 0; i < all.size(); i++) {
-        Pour& p = all[i]; Live& l = live[i]; const double dt = STEP / 60.; l.clock += dt;
+        Pour& p = all[i]; Live& l = live[i]; const double dt = STEP / 60.;
+        if (!l.asked && p.there < p.m3) { l.asked = true; std::string title = p.material; for (const Loose& w : host::Web().loose) if (w.id == p.material) title = w.title; l.order = api::Offer(site, p.material, title, ECONOMY_LOOSE, p.m3 - p.there, game::Weight(site, game::Material(site, p.material.c_str())) * (p.m3 - p.there), p.x, p.z); }
+        if (l.order) continue; l.clock += dt;
         if (p.there < p.m3 && l.clock > LEAD) {
             const double by = std::min(p.m3 - p.there, p.m3 * dt / PourSeconds(p.m3)), r = HeapRadius(p.there + by); const int material = game::Material(site, p.material.c_str());
             if (material < 0) { ml->Log(MOD, "%s is not on this map any more", p.material.c_str()); p.there = p.m3; }
@@ -92,6 +95,12 @@ void Run(uintptr_t site, const double me[3]) {
     for (size_t i = all.size(); i-- > 0;) if (all[i].there >= all[i].m3) { for (Pour& o : all) if (&o != &all[i] && o.had >= 0 && near_(all[i], o)) o.had += all[i].m3; all.erase(all.begin() + (ptrdiff_t)i); live.erase(live.begin() + (ptrdiff_t)i); }
 }
 
+double Tipped(uint32_t order, double m3) {
+    auto& all = host::Record().pours; for (size_t i = 0; order && i < live.size() && i < all.size(); i++) if (live[i].order == order) { Pour& p = all[i]; p.there = std::min(p.m3, p.there + std::max(0., m3)); if (p.m3 - p.there < .05) { p.there = p.m3; live[i].order = 0; ml->Toast((ui::Count(p.m3) + " m3 of " + p.material + " delivered").c_str()); } return p.m3 - p.there; }
+    return 0;
+}
+void GiveBack(uint32_t order) { for (Live& l : live) if (order && l.order == order) { l.order = 0; l.clock = 0; } }
+
 static void Flag(uintptr_t site, double x, double z, bool bad, double r) {
     const float g = game::Ground(site, (float)x, (float)z); if (!std::isfinite(g)) return; const double t = (double)(GetTickCount64() % 1000000) / 1000, a = .35 * std::sin(t * 1.7); 
     const int m = game::LoadModel(site, (folder + "economy_models/delivery_flag" + (bad ? "_no" : "") + ".mesh").c_str()), line = game::LoadModel(site, (folder + "economy_models/area_" + (bad ? "no" : "drop") + ".mesh").c_str());
@@ -102,7 +111,7 @@ void Draw(uintptr_t site) {
     if (placing && no != "Look at the ground" && no != "Get out of the machine first") Flag(site, flag[0], flag[1], !no.empty(), HeapRadius(much));
     const auto& all = host::Record().pours; const double t = (double)(GetTickCount64() % 1000000) / 1000;
     for (size_t i = 0; i < all.size() && i < live.size(); i++) {
-        const Pour& p = all[i]; if (p.there >= p.m3) continue; Flag(site, p.x, p.z, false, live[i].clock < LEAD ? HeapRadius(p.m3) : 0); if (live[i].clock < LEAD - .8 || live[i].stuck) continue;
+        const Pour& p = all[i]; if (p.there >= p.m3) continue; Flag(site, p.x, p.z, false, live[i].order || live[i].clock < LEAD ? HeapRadius(p.m3) : 0); if (live[i].order || live[i].clock < LEAD - .8 || live[i].stuck) continue;
         std::string look = "dirt"; for (const Loose& l : host::Web().loose) if (l.id == p.material) look = l.look; const float top = game::Ground(site, (float)p.x, (float)p.z); const int m = game::LoadModel(site, (folder + "economy_models/loose_" + look + ".mesh").c_str()); if (m < 0 || !std::isfinite(top)) continue;
         const auto Any = [](int k, double salt) { const double v = std::sin(k * 12.9898 + salt) * 43758.5453; return v - std::floor(v); }; for (int k = 0; k < 64; k++) {                              // what falls onto the heap
             const double f = std::fmod(t * 1.1 + Any(k, 1), 1.), a = 2 * PI * Any(k, 2), out = .75 * std::sqrt(Any(k, 3)) * (.6 + .6 * f), size = .05 + .13 * Any(k, 4) * Any(k, 5), h = 5 * (1 - f * f); Pose q{};

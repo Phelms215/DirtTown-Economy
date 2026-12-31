@@ -33,6 +33,9 @@ struct GameBuild {
     uint32_t beds; Routine bed_owner, bed_lay;                    // every bed and bucket, 0x340 bytes each; the machine it is on, or none; lays a load in it, as when a save is read
     Call pace; Routine pace_fn, picture;                          // asked in every frame of a map, with the game's renderer; draws an item's picture as its store does
     uint32_t tasks, tasks_done; Routine task_done, task_pay;      // the map's own jobs, 0x1E0 bytes each; when each was done, 20 bytes each; the routines that mark one and pay for it
+    Call task_run[2]; Routine task_run_fn;                        // looks each tick whether one of them is done, and pays for it: when playing, and when catching up
+    Call tracker; Routine tracker_fn;                             // draws them in the top right corner, and tells how far down it reaches. Asked only while they are to be seen
+    uint32_t leaving, jobs_on, all_off; Routine leave;            // in the frame of the routine that plays a map, from where it calls `pace`: what `leave` wants, whether the player has the jobs shown, and whether nothing is shown
 };
 
 inline const GameBuild kBuilds[] = {
@@ -67,7 +70,10 @@ inline const GameBuild kBuilds[] = {
       0x920, { 0x96A499, "c5fb11842420090000" },
       0x16710, { 0x11D5460, "415641554154555756534881ecd00100" }, { 0x11DBD90, "4157415641554154555756534881ec08" },
       { 0x9739E9, 0x13C72B0 }, { 0x13C72B0, "4883ec38803d661fee000074130fb605" }, { 0x134D8F0, "5756534881ec100100004c898c244801" },
-      0x5F38, 0x2508, { 0x423AE0, "8b02483b41080f83940000004c8b5c24" }, { 0xE7CFB0, "4157415641554154555756534881ecf8" } },
+      0x5F38, 0x2508, { 0x423AE0, "8b02483b41080f83940000004c8b5c24" }, { 0xE7CFB0, "4157415641554154555756534881ecf8" },
+      { { 0xFCF1CD, 0xE97740 }, { 0x11B0B16, 0xE97740 } }, { 0xE97740, "4157415641554154555756534881ecc8" },
+      { 0x97F31C, 0x130E040 }, { 0x130E040, "4157415641554154555756534881ec28" },
+      0x1120, 0xAB3, 0xAAD, { 0x940480, "534883ec20488b01448b80bc74010048" } },
 };
 
 inline const GameBuild* FindBuild(const char* id) {

@@ -19,6 +19,13 @@ std::vector<std::string> Maps();                                  // where one c
 bool Send(uintptr_t site, const std::string& asset, const std::string& to, std::string* why);
 bool Home(uintptr_t site, const std::string& asset, std::string* why);             // back to the depot; what was in it is gone
 bool Bring(uintptr_t site, const std::string& asset, std::string* why);            // from the depot onto this map
+// Sends machines to a map, from wherever they are: those that stand here with their loads, one after the other. leave: then go there as well. site 0: from the start screen
+bool Pack(uintptr_t site, const std::vector<std::string>& assets, const std::string& to, bool leave, std::string* why);
+economy::Cents Fare(const std::vector<std::string>& assets, const std::string& to);
+bool Packing();
+bool Stands(const std::string& asset);                             // it is on the open map. The books say "on the way" until the map is saved with it
+uintptr_t Deliver(uint32_t order, double x, double z, float yaw, bool exact, std::string* why);      // by the mod that brings it
+bool GiveBack(uint32_t order);                                    // false: it is none of ours
 constexpr int MOST = 20;                                          // vehicles on one site: the game's own limit
 struct Deal { economy::Cents price = -1, upkeep = 0; std::string once; };              // a used one: its price, what it costs an hour, and the name of the offer, which is good once
 std::string Refuse(uintptr_t site, const catalog::Item& i, bool hire, bool bring, const Deal& d = {});       // why it cannot be had, or ""

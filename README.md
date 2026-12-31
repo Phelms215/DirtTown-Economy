@@ -6,7 +6,7 @@ them by the hour, borrow from three banks, bid for work, and send a loaded truck
 
 ## Install
 1. Install the Dirt Town Mod Loader 4.0 or newer, by veilednet.
-2. Put `Economy-0.2.0.zip` in the game's `mods` folder as it is, or unpack it there. It needs no other mod.
+2. Put `Economy-0.3.0.zip` in the game's `mods` folder as it is, or unpack it there. It needs no other mod.
 3. Start the game. The start screen shows your companies. **Play without a company** brings back the game's own list of maps.
 
 For single player: in multiplayer it does nothing. It does not run together with the old Infrastructure Core: take that one out first.
@@ -27,7 +27,7 @@ They are in `mod_configs\economy.ini` in the game's folder. The window has a **H
 does not go back when you load an older save, so a job or a sale that was paid once is not paid again. What you had of your own before stays in the
 game's file and comes back when you play without a company.
 
-**Machines.** What you order is set down near you, or waits at the depot. Each vehicle or trailer you own takes a space in the garage. You can hire
+**Machines.** What you order is set down near you, or waits at the depot. You can own as many as you can pay for; the game has room for 20 on one map. You can hire
 any of them by the hour. **Fleet** sends a machine to another map, with what is in its bed and what lies on it.
 
 **The sites.** Everything is bought, borrowed and bid for on websites in the company's window. **Diggle** lists all of them and searches what they sell.
@@ -41,11 +41,11 @@ seconds. More takes longer. It never costs less than the game pays for it at a s
 brings no such jobs itself. They come with mods that build something, such as Lines & Power and Concrete & Asphalt, and one contract in here waits for those
 two. A job says which mod it needs, and cannot be taken without it.
 
-**Headquarters.** Mark areas on your home map: a garage for more machines, a yard for cheaper building goods, an office for more contracts at once.
+**Headquarters.** Mark areas on your home map: a yard for cheaper building goods, an office for more contracts at once.
 
 ## With other mods
 All are optional.
-- **Hand Tools**: its shovel and wheelbarrow are in the shop. A wheelbarrow on a truck travels with its load.
+- **Hand Tools**: its shovel, wheelbarrow and chainsaw are in the shop. A wheelbarrow on a truck travels with its load.
 - **Planner**: it shows Economy's prices, and the office shows what is still needed for your plan on this map.
 - Machines and goods of any other mod are in the shops by themselves. If their mod names no price, it is guessed from the weight.
 

@@ -8,11 +8,12 @@ void Say(const std::string& s);                                    // the start 
 void Said();                                                       // draws that line
 const std::string& Saying(); void Hush();                          // the line itself, "" when there is none; and away with it
 bool Founding(const Where& w);                                     // true: there is a new one, and we are in it
-void Office(const Where& w, const std::string& path);              // "", maps, fleet, hq, books, help
+void Office(const Where& w, const std::string& path);              // "", maps, fleet, pack, hq, books, help
 const std::vector<std::pair<std::string, std::string>>& Office(bool start);              // its parts: path, name
 // for the other sites
 bool Fold(const std::string& id, const std::string& left, const std::string& right, ImU32 c = paper::kInk);       // a line that opens; one at a time
 void Unfold();
 void Next();                                                       // beside the last button
-void Visit(const Where& w, const std::string& map, const char* word);        // a button that goes to that map
+void Visit(const Where& w, const std::string& map, const char* word);        // a button that opens the packing list for that map
+void Onward(const Where& w);                                       // on the start screen: goes on to the map that was chosen before the last one closed
 }

@@ -28,6 +28,8 @@ my_digger = "Small digger"
 my_digger = "A digger of 3 t for narrow trenches."
 [needs]               # what else it takes to use it. It is shown after "You also need:"
 my_digger = "a trailer to move it"
+[find]                # other words people type when they look for it
+my_digger = "excavator, trackhoe"
 ```
 The keys are the game's names for the items. A later file wins over an earlier one, and the player's own `economy/prices.toml` over all. A thing
 without a price gets one by its weight, and the shop says so.
@@ -45,7 +47,7 @@ text = "..."                    # bank, page
 page = "#ffffff"                # colours: page, panel, ink, muted, accent, on_accent, head, on_head
 font = "plain"                  # plain, heavy or typed
 round = 4                       # how round its corners are, 0 to 16
-bookmark = false                # true: in the bookmark bar from the start. Every site is listed on Diggle, a bank on Credit Quarry
+bookmark = false                # true: in the bookmark bar from the start, once: a player who takes it out does not get it back. Every site is listed on Diggle, a bank on Credit Quarry
 ```
 A shop with nothing in stock is not listed. Voltline Supply, for power lines, shows up once a mod brings something for its department `electrical`.
 
@@ -201,9 +203,18 @@ const EconomyApi* eco = EconomyBind();      // from your first tick. Null: Econo
 | `Paid(machine)` | for a machine your mod made out of something already paid for. Without it the company is charged |
 | `Hauls(mod, take, put)` | what is yours on a truck goes with it to another map, and to the depot and back |
 | `Site(&site)`, `Go`, `IsOpen` | a page of your own in the browser |
+| `Carries`, `Deliver`, `Tipped`, `GiveBack` | since version 2: your mod brings what the company ordered, by truck |
+| `Company` | since version 2: a short name of the company being played, to keep your own files apart |
 
 Loose pieces with 24 corners, which is how Hand Tools makes them, and what lies in beds and buckets travel by themselves. Use `Hauls` for what your
 mod keeps about a thing. Wheelbarrows travel with their load.
+
+**Deliveries.** `Carries` offers you each new order on the open map: goods, loose loads, and machines from a shop or the depot. Return 1 and it is yours
+to bring: `Deliver` puts goods or the machine down, `Tipped` says how much of a loose load came out of your bed, and `GiveBack` lets the rest come by itself.
+Look at `eco->version` first: it is 1 in Economy 0.2 and older, which has none of this.
+
+**Contracts on screen.** While the company has a contract on the open map, its goals stand at the top right, and the map's own jobs are neither
+checked nor paid. Keep your `Measure` up to date, and write goals short: they are read there.
 
 **Money.** While a company is played, the game's balance is the company's. What the game itself charges or pays ends up in the books by itself. Do not
 charge for the same thing again.

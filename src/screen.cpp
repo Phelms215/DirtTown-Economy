@@ -41,7 +41,7 @@ void Tick() { if (!ml->KeyPressed(MOD, "company")) return; const PlannerApi* pla
 bool IsOpen() { return open || GetTickCount64() - asked < 300; }
 void Open(const std::string& address) { if (host::Map().empty() || !host::Company().Founded()) return; browser::Go(address); if (!IsOpen()) Show(true); }
 void Frame(uintptr_t site) {
-    MLImGui g; const bool station = GetTickCount64() - asked < 300; if (!station && !open) { help::Frame(); hq::Frame(); loose::Frame(site); return; } if (!ml->ImGui(&g)) return;
+    MLImGui g; const bool station = GetTickCount64() - asked < 300; if (!station && !open) { help::Goals(); help::Frame(); hq::Frame(); loose::Frame(site); return; } if (!ml->ImGui(&g)) return;
     if (host::Map().empty()) { if (open) Show(false); return; }
     ImGui::SetNextFrameWantCaptureKeyboard(true);                  // or a word one types works the game and other mods as well
     paper::Begin(g); const float k = paper::S(); const ImVec2 all = ImGui::GetIO().DisplaySize; constexpr ImGuiWindowFlags FLAGS = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;

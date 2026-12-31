@@ -23,6 +23,10 @@ static uint8_t (*orig_pace)(uintptr_t, uintptr_t);
 static uintptr_t renderer = 0;
 static bool pictures_ready = false;
 static bool beds_ready = false, tasks_ready = false, cells_ready = false;
+static bool pause_ready = false, paused = false, leave_ready = false, list_shown = true; static uintptr_t leave_site = 0;
+static void TaskRun0(uintptr_t), TaskRun1(uintptr_t); static void (*orig_run[2])(uintptr_t);
+using TrackerFn = float (*)(uintptr_t, uint8_t, uintptr_t, uintptr_t, uintptr_t, float, uintptr_t, uintptr_t, uintptr_t);
+static float Tracker(uintptr_t, uint8_t, uintptr_t, uintptr_t, uintptr_t, float, uintptr_t, uintptr_t, uintptr_t); static TrackerFn orig_tracker;
 template <class F> static F Fn(const Routine& r) { return reinterpret_cast<F>(ml->game + r.rva); }
 
 static void Frame(uintptr_t site) {
@@ -52,11 +56,35 @@ bool Init(const MLApi* api, const char* name, void (*on_frame)(uintptr_t)) {
     tasks_ready = Matches(ml->game, B->task_done) && Matches(ml->game, B->task_pay); if (!tasks_ready) ml->Log(mod, "the map's jobs cannot be told apart: an older save may be paid for one again");
     pictures_ready = Matches(ml->game, B->pace_fn) && Matches(ml->game, B->picture) && ml->HookCall(mod, B->pace.site, B->pace.target, (void*)&Pace, (void**)&orig_pace);
     if (!pictures_ready) ml->Log(mod, "the shops show drawings in place of pictures");
+    pause_ready = Matches(ml->game, B->task_run_fn) && Matches(ml->game, B->tracker_fn) && ml->HookCall(mod, B->task_run[0].site, B->task_run[0].target, (void*)&TaskRun0, (void**)&orig_run[0])
+        && ml->HookCall(mod, B->task_run[1].site, B->task_run[1].target, (void*)&TaskRun1, (void**)&orig_run[1]) && ml->HookCall(mod, B->tracker.site, B->tracker.target, (void*)&Tracker, (void**)&orig_tracker);
+    if (!pause_ready) ml->Log(mod, "the map's own jobs go on beside a contract");
+    leave_ready = pictures_ready && Matches(ml->game, B->leave); if (!leave_ready) ml->Log(mod, "it cannot leave a map by itself");
     return true;
 }
 
 // ---- pictures. The game's own routine draws them, from its own files and the ones it made of the mods' machines. It wants the renderer
-static uint8_t Pace(uintptr_t r, uintptr_t window) { renderer = r; return orig_pace(r, window); }
+// It is called by the routine that plays a map, whose frame holds what we want of it. What leaves a map is a few pointers there, the site's first.
+static void Look(uintptr_t frame) {
+    __try {
+        if (!leave_ready || !At<uintptr_t>(frame + B->leaving)) return;
+        list_shown = At<uint8_t>(frame + B->jobs_on) && !At<uint8_t>(frame + B->all_off); if (!leave_site) return;
+        const uintptr_t to = frame + B->leaving, site = leave_site; leave_site = 0;
+        const uintptr_t why = At<uintptr_t>(to + 0x10), runs = At<uintptr_t>(to + 0x18);
+        if (At<uintptr_t>(to) != site || why < frame || why > frame + 0x60000 || runs < frame || runs > frame + 0x60000 || At<uint8_t>(runs) != 1) { ml->Log(mod, "leaving the map: this is not what was expected, so nothing is done"); leave_ready = false; ml->Toast("Economy cannot leave this map by itself. Leave it by the Escape menu, and the next one opens"); return; }
+        Fn<void (*)(uintptr_t, const char*)>(B->leave)(to, "Economy, to another map");
+    } __except (EXCEPTION_EXECUTE_HANDLER) { leave_ready = false; leave_site = 0; ml->Log(mod, "leaving the map failed"); }
+}
+static uint8_t Pace(uintptr_t r, uintptr_t window) { renderer = r; Look((uintptr_t)_AddressOfReturnAddress() + 8); return orig_pace(r, window); }
+bool CanLeave() { return leave_ready; }
+void Leave(uintptr_t site) { if (leave_ready) leave_site = site; }
+
+// ---- the map's own jobs rest while there is a contract
+static void TaskRun0(uintptr_t site) { if (!paused) orig_run[0](site); }
+static void TaskRun1(uintptr_t site) { if (!paused) orig_run[1](site); }
+static float Tracker(uintptr_t a, uint8_t b, uintptr_t c, uintptr_t d, uintptr_t e, float f, uintptr_t g, uintptr_t h, uintptr_t i) { return paused ? 0.f : orig_tracker(a, b, c, d, e, f, g, h, i); }
+bool Pause(bool on) { paused = on && pause_ready; return pause_ready; }
+bool ListShown() { return list_shown; }
 void Renderer(uintptr_t r) { renderer = r; }
 bool HasPictures() { return pictures_ready && renderer; }
 static uint64_t Packed(ImVec2 v) { uint64_t u; memcpy(&u, &v, sizeof u); return u; }

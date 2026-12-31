@@ -4,6 +4,7 @@
 namespace help {
 void Tick();                                                      // its key
 void Frame();                                                     // the card, while a company is being played
+void Goals();                                                     // what the contract on this map asks for, at the top right
 void Page();
 std::string Key(const char* setting);                             // what it is set to: "F2"
 }

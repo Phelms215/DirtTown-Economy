@@ -9,7 +9,7 @@
 
 namespace catalog {
 enum class Sort { vehicle, trailer, attachment, piece };           // piece: used up where it is put, as a wall or a cone. The others are machines the company owns or hires
-struct Item { std::string id, title, mod, about, needs; Sort sort = Sort::piece; double kg = 0; economy::Cents price = 0; bool guessed = false; };      // about: what it is and what it is for. needs: what else it takes to use it
+struct Item { std::string id, title, mod, about, needs, find; Sort sort = Sort::piece; double kg = 0; economy::Cents price = 0; bool guessed = false; };      // about: what it is and what it is for. needs: what else it takes to use it. find: other words people look for it with
 struct Told { std::string id, title, about, needs, sort; double dollars = 0; };      // by code. sort: a table of prices.toml: machines, goods, materials or mix. Empty or below 0: not told
 void Init(const MLApi* ml, const char* mod);
 void Read(const std::string& own_prices);                         // a map was opened: all of it anew. The mods were looked at before

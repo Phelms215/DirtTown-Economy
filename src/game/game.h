@@ -57,6 +57,10 @@ void TillBack(uintptr_t site);                                   // the player's
 size_t Tasks(uintptr_t site);
 bool TaskDone(uintptr_t site, size_t i);
 economy::Task TaskOf(uintptr_t site, size_t i);
+bool Pause(bool on);                                             // while on, none of them is looked at, paid for or listed on the screen. False: it cannot be done here
+bool ListShown();                                                // the player wants the list of jobs on the screen
+bool CanLeave();
+void Leave(uintptr_t site);                                      // back to the start screen, as by the Escape menu: the game saves first
 // an item's picture, the one the game's own store shows
 void Renderer(uintptr_t r);                                        // the start screen is given it as well
 bool HasPictures();

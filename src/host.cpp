@@ -256,6 +256,16 @@ void Adopt(const std::vector<game::SiteRow>& rows) {
         fs::remove(P(f), e);
     }
 }
+void Arrived(const std::vector<game::SiteRow>& rows) {
+    if (!company.Founded() || !refused.empty()) return; later.Wait(); bool any = false;
+    for (const auto& r : rows) for (const auto& s : r.saves) if (const std::string n = Stem(s.file); company.saves.count(n)) {
+        const std::string f = dir + "/saves/" + n + ".toml", id = MapId(r.title), stamp = "# with the save of " + std::to_string((long long)Time(s.file).time_since_epoch().count()) + "\n"; std::string text, from, why;
+        if (economy::LoadSafely(f, &text, &from) && text.rfind(stamp, 0) == 0) continue;      // left without saving, or we were told
+        economy::Record last; if (!economy::LoadSafely(f + ".now", &text, &from) || !last.Load(text, &why)) continue;
+        for (const auto& [tag, t] : last.Tags()) if (const economy::Asset* a = company.Find(t.asset); a && a->where == economy::Where::road && a->to == id && !company.Left(a->id, id)) { company.Arrive(a->id, nullptr); any = true; }
+    }
+    if (any) Write();
+}
 // ---- the game's own jobs and sales: paid once for each play-through, whichever save of it is loaded
 static uintptr_t open_site = 0; static std::vector<bool> tasks_done; static std::vector<std::pair<std::string, economy::Cents>> just; static unsigned just_at = 0;
 static std::string Key(uintptr_t site, size_t i) { std::vector<economy::Task> all; for (size_t k = 0; k <= i; k++) all.push_back(game::TaskOf(site, k)); return economy::TaskKeys(all)[i]; }
@@ -296,6 +306,7 @@ bool Close(const std::string& s) {
 void Chose(bool with, const std::string& t) { picked = with; asked = t; shut.clear(); }
 void AtStart() { if (picked) shut = asked; picked = false; }      // no map opened in between
 const std::string& Shut() { return shut; }
+static std::string next_map; void Next(const std::string& m) { next_map = m; } const std::string& Next() { return next_map; }
 bool Mine(const std::string& f) { return company.saves.count(Stem(f)) != 0; }
 
 static bool waiting = false;                                       // for the player's folder
@@ -304,7 +315,7 @@ bool Waiting(uintptr_t site) {
     return game::SiteFiles(site, file, slot, name, 512, 512, 128) && (*slot || !Profile().empty());
 }
 void Site(uintptr_t site) {
-    Leave(); waiting = false; if (record_failed) { Again(true); later.Wait(); later.Failed(); } record_job = nullptr; record_failed = record_told = false;
+    game::Pause(false); Leave(); waiting = false; if (record_failed) { Again(true); later.Wait(); later.Failed(); } record_job = nullptr; record_failed = record_told = false;
     char file[512], name[128], slot[512]; map.clear(); title.clear(); save.clear(); ticks = 0; metrics.clear(); standing.clear(); failed.clear(); record.Clear(); heard = true;
     if (!game::SiteFiles(site, file, slot, name, 512, 512, 128)) return;                          // the start screen: the company one is in stays open there
     if (!*file) return;
@@ -325,6 +336,7 @@ void Site(uintptr_t site) {
 void Tick(uintptr_t site) {
     Trouble(); Again(); if (map.empty()) return;
     ticks++; if (ticks % 300 == 0) catalog::Tick();
+    game::Pause(company.Founded() && refused.empty() && company.Active(map));       // under a contract only the contract's goals count
     WatchTasks(site);
     if (company.Founded() && refused.empty()) {                   // the game's balance is the company's money
         static const char* const WHY[] = { "", "", "Machine recovery", "Delivery", "Station shop" }; int64_t moved[game::TILL_KINDS];

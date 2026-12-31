@@ -39,6 +39,7 @@ pipe = 2000
 pipe_small = 1000
 hand_tools_shovel = 45
 hand_tools_wheelbarrow = 160
+hand_tools_chainsaw = 520
 
 [about]
 excavator = "Digs trenches, pits and slopes, and loads haulers. It takes different buckets and tools."
@@ -76,6 +77,21 @@ pipe = "A large pipe that takes a creek under a road. Lay it in, cover it, and d
 pipe_small = "A pipe for a ditch or a narrow creek. Lay it in, cover it, and drive over it."
 hand_tools_shovel = "Digs and throws the ground by hand, and smooths it. For corners no machine gets to."
 hand_tools_wheelbarrow = "Holds 0.12 m3 of one material. Push it by hand and tip it out where you need it."
+hand_tools_chainsaw = "Fells trees, cuts logs to length, takes the limbs off and clears brush. Stumps too."
+
+[find]                 # other words people look for them with
+hauler = "dump truck, dumper, articulated truck, haul truck"
+excavator = "digger, trackhoe"
+large_loader = "wheel loader, front end loader, payloader"
+dozer = "bulldozer"
+compactor = "roller, steamroller"
+truck = "pickup truck"
+hooklift = "roll off truck, hook truck"
+bandvagn = "tracked carrier"
+tipper = "dump box, roll off box, dumpster"
+flatrack = "flat rack, flatbed"
+breaker = "hammer, hoe ram"
+rock_claw = "grapple"
 
 [needs]
 excavator_bucket = "an excavator"

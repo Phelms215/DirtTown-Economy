@@ -1,5 +1,5 @@
 name = "Economy"
-version = "0.2.0"
+version = "0.3.0"
 author = "Phelms215"
 description = "A company of your own: money, shops, banks, bids for work, machines to buy, hire and move from map to map. Other mods can add goods, shops and work."
 loader = "4.0"

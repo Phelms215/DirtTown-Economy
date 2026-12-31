@@ -113,12 +113,14 @@ int main() {
         Company o; o.Found("Over", "home", 0); o.Till(-1000000, "fee", "home"); o.Pass("home", DAY); Check("an overdraft costs", o.Money() == -1010000);
     }
     {   // the headquarters
-        std::string y; Company c; c.Here({}, { "x" }); c.Found("HQ", "home", 500000000); for (int i = 0; i < 3; i++) c.Buy(c.NewId("truck"), "truck", "Truck", 100, true);
-        Check("three spaces without a garage", c.Fleet().size() == 3 && !c.Buy(c.NewId("truck"), "truck", "Truck", 100, true)); Check("a bucket needs none, a hired one neither", c.Buy(c.NewId("bucket"), "bucket", "Bucket", 100) && c.Rent(c.NewId("truck"), "truck", "Truck", 100, 0, true));
-        Area g; g.kind = "garage"; g.w = 10; g.l = 20; const Cents had = c.Money(); Check("a garage is built", c.AddArea(g, &y) && c.Spaces() == 7 && c.Money() == had - 2400000); Check("not over another", !c.AddArea(g, &y));
+        std::string y; Company c; c.Here({}, { "x" }); c.Found("HQ", "home", 500000000); for (int i = 0; i < 40; i++) c.Buy(c.NewId("truck"), "truck", "Truck", 100, true);
+        Check("as many machines as one can pay for", c.Fleet().size() == 40);
+        Area g; g.kind = "yard"; g.w = 10; g.l = 20; const Cents had = c.Money(); Check("a yard is marked", c.AddArea(g, &y) && c.GoodsPart() == .9 && c.Money() == had - 600000); Check("not over another", !c.AddArea(g, &y));
         Area q = g; q.kind = "office"; q.x = 14; q.w = 6; q.l = 10; q.yaw = 0; Check("beside it is fine", c.AddArea(q, &y) && c.Jobs() == 4); q.yaw = .8; q.x = 9; q.z = 8; Check("turned into it is not", !c.AddArea(q, &y)); q.w = 2; q.x = 200; Check("nor too small", !c.AddArea(q, &y));
-        Company r; Check("it reads back", r.Load(c.Save(), &y) && r.Save() == c.Save() && r.Spaces() == 7);
-        c.MoveHome("valley"); Check("moving gives it up for half", c.Areas().empty() && c.home == "valley" && c.Spaces() == 3 && c.Money() == had - 2400000 - 1500000 + 1950000);
+        Company r; Check("it reads back", r.Load(c.Save(), &y) && r.Save() == c.Save() && r.Jobs() == 4);
+        std::string old = c.Save(); const size_t at = old.find("\"yard\""); old.replace(at, 6, "\"garage\""); Company o; const size_t whole = old.find("# whole"); if (whole != std::string::npos) old.resize(whole);
+        Check("a garage of before is no trouble", o.Load(old, &y) && o.Areas().size() == 1 && o.Fleet().size() == 40); Area x = g; x.kind = "garage"; x.x = 300; Check("nobody marks one now", !c.AddArea(x, &y));
+        c.MoveHome("valley"); Check("moving gives it up for half", c.Areas().empty() && c.home == "valley" && c.Money() == had - 600000 - 1500000 + 1050000);
         for (int i = 0; i < 3; i++) { Contract k; k.id = "k" + std::to_string(i); k.map = "m" + std::to_string(i); k.goals.push_back({ "x", "", 1 }); c.Offer(k); } Check("two contracts at once", c.Accept("k0", &y) && c.Accept("k1", &y) && !c.Accept("k2", &y));
     }
     {
@@ -147,6 +149,15 @@ int main() {
         Check("then it is a contract", c.Accept("bid:2", &y) && c.Money() == 240000); c.Measure("home", "curb", 5); Check("what stood before does not count", c.Contracts()[1].goals[0].have == 0); c.Measure("home", "curb", 8);
         Check("new work does", c.Finish("bid:2", &y) && c.Money() == 800000); k.id = "bid:3"; c.Tender(k); Company r; Check("bids read back", r.Load(c.Save(), &y) && r.Save() == c.Save() && r.Contracts()[2].rivals.size() == 2);
         c.Pass("home", 6); Check("nobody asked: it is gone", c.Contracts().size() == 2);
+    }
+    {   // packing for a job
+        std::string y; Company c; c.Found("Pack", "home", 500000000); for (const char* id : { "a", "b", "d" }) c.Buy(id, "truck", "Truck", 100, true); c.Buy("k", "bucket", "Bucket", 100);
+        c.Place("a", "home"); c.Place("b", "job"); c.Place("k", "home"); c.Load_("d", "mounted");
+        Check("from a map that is shut", c.Pack("a", "job") && c.Find("a")->where == Where::road && c.Find("a")->to == "job" && c.Left("a", "home")); Check("from the depot with what is mounted on it", c.Pack("d", "job") && c.Find("d")->cargo == "mounted" && !c.Left("d", "home"));
+        Check("what is there needs no packing", !c.Pack("b", "job") && !c.Pack("a", "job") && !c.Pack("nobody", "job") && !c.Pack("a", "")); Check("vehicles bound for it, buckets not counted", c.Pack("k", "job") && c.Bound("job") == 3 && c.Bound("home") == 0);
+        Company r; c.clear.insert("job"); c.leave.insert("other"); Check("packed reads back", r.Load(c.Save(), &y) && r.Save() == c.Save() && r.Left("a", "home") && r.clear.count("job") && r.leave.count("other"));
+        Check("it may turn round on the road", c.Pack("a", "home") && c.Find("a")->to == "home" && c.Left("a", "home"));      // home again: the one in that save is still the old one
+        c.Pack("a", "job"); c.Arrive("a", nullptr); c.Depart("a", "home", "sand"); { Company q; q.Load(c.Save(), &y); q.Arrive("a", nullptr); Check("come home, it is the one there", !q.Left("a", "home")); } Check("and home with a load, the old one still to go", c.Left("a", "home") && c.Find("a")->cargo == "sand"); c.Forget("home"); Check("until that map is saved", !c.Left("a", "home") && !c.Left("k", "home"));
     }
     return Done();
 }

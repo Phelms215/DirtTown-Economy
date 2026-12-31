@@ -372,3 +372,4 @@ high = 0.9
 [place]
 hand_tools_shovel = "hand_tools"
 hand_tools_wheelbarrow = "hand_tools"
+hand_tools_chainsaw = "hand_tools"

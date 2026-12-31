@@ -26,6 +26,7 @@ const std::string& Home();                                        // the folder 
 struct Firm { std::string slug, name, home; economy::Cents money = 0, owed = 0; double reputation = 0, hour = 0; size_t machines = 0, jobs = 0; std::string bad; };
 void Root(const std::string& save);                               // the player's folder, by any save's path; "" guesses
 void Adopt(const std::vector<game::SiteRow>& rows);               // on the start screen: a new map's first save, made while the game was closing, goes to the company that played it
+void Arrived(const std::vector<game::SiteRow>& rows);             // after that: what was set down on a map that was saved while it closed, when nobody could tell us
 std::vector<Firm> Firms();                                        // the last played with first
 const std::string& Slug();                                        // of the one we are in, "" for none
 bool Enter(const std::string& slug);
@@ -34,6 +35,7 @@ enum Start { MODEST, LENT, PLENTY };
 bool Create(const std::string& name, const std::string& home_map, Start start, std::string* why);     // and enters it. With a map open, its save becomes the company's
 bool Close(const std::string& slug);                              // its folder is put away, not deleted
 void Chose(bool with_company, const std::string& title = "");     // on the start screen: how the map that opens next is played
+void Next(const std::string& map); const std::string& Next();      // where the start screen is to go on to by itself, "" for nowhere
 void AtStart();                                                   // the start screen has come up
 const std::string& Shut();                                        // the map whose save the game would not open just now, or ""
 bool AtHome();

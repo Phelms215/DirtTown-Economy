@@ -104,6 +104,14 @@ bool Pick(const char* id, const std::string& left, const std::string& right, boo
     if (open) dl->AddTriangleFilled(ImVec2(x, y - 3 * k), ImVec2(x + 8 * k, y - 3 * k), ImVec2(x + 4 * k, y + 4 * k), look.ink); else dl->AddTriangleFilled(ImVec2(x + k, y - 4 * k), ImVec2(x + 7 * k, y), ImVec2(x + k, y + 4 * k), look.ink);
     Line(left, right, c, ImVec2(p.x + 16 * k, p.y), size.x - 16 * k); return hit;
 }
+bool Check(const char* id, const std::string& left, const std::string& right, bool on, bool can) {
+    const float k = paper::S(), h = std::floor(25 * k), b = std::floor(15 * k); const ImVec2 p = ImGui::GetCursorScreenPos(), size(std::max(1.f, ImGui::GetContentRegionAvail().x), h);
+    const bool hit = ImGui::InvisibleButton(id, size) && can; ImDrawList* dl = ImGui::GetWindowDrawList(); const ImU32 c = can ? look.ink : look.muted;
+    if (ImGui::IsItemHovered() && can) dl->AddRectFilled(ImVec2(p.x - 4 * k, p.y - k), ImVec2(p.x + size.x + 4 * k, p.y + h - k), paper::Col(look.accent, .1f));
+    const ImVec2 a(p.x + 2 * k, p.y + std::floor((h - b) / 2) - k), z(a.x + b, a.y + b); if (on) dl->AddRectFilled(a, z, can ? look.accent : look.muted, 2 * k); else dl->AddRect(a, z, c, 2 * k, 0, paper::Px(1.4f));
+    if (on) { const ImVec2 t[] = { ImVec2(a.x + b * .22f, a.y + b * .52f), ImVec2(a.x + b * .42f, a.y + b * .74f), ImVec2(a.x + b * .8f, a.y + b * .28f) }; dl->AddPolyline(t, 3, look.on_accent, 0, paper::Px(2)); }
+    Line(left, right, c, ImVec2(p.x + b + 12 * k, p.y + k), size.x - b - 12 * k); return hit;
+}
 std::vector<std::string> Lines(const std::string& t, float w) {    // the game spaces its letters, which ImGui's own wrapping cuts up
     std::vector<std::string> v; std::string line;
     for (size_t i = 0; i < t.size();) {

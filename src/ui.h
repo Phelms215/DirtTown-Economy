@@ -28,6 +28,7 @@ struct Style { Style(); ~Style(); ImGuiStyle was; };               // the paper 
 void Text(ImFont* f, float size, const std::string& t, ImU32 c = paper::kInk);
 void Row(const std::string& left, const std::string& right, ImU32 c = paper::kInk);      // left, dots, right
 bool Pick(const char* id, const std::string& left, const std::string& right, bool open, ImU32 c = paper::kInk);      // such a line that opens
+bool Check(const char* id, const std::string& left, const std::string& right, bool on, bool can = true);      // such a line with a box to tick. True: it was clicked
 std::vector<std::string> Lines(const std::string& t, float w);      // cut to that width by words, in the font that is on
 void Note(const std::string& t, ImU32 c = paper::kMuted);          // wrapped by words
 void Keep(char* text, size_t n);                                    // after a text field: a window of another mod that opens at a letter one types does not get the keyboard

@@ -55,13 +55,13 @@ static void Weigh(const mods::Mod& mod) {
     Take();
 }
 
-static std::map<std::string, double> priced; static std::map<std::string, std::string> named, sorted, abouts, needs; static std::vector<Told> told; static bool stale = false;
+static std::map<std::string, double> priced; static std::map<std::string, std::string> named, sorted, abouts, needs, finds; static std::vector<Told> told; static bool stale = false;
 static void ReadPrices(const std::string& file) {
     std::string text, why; Data d; if (!ReadFile(file, &text)) return;
     if (!Parse(text, &d, &why)) { ml->Log(MOD, "%s: %s", file.c_str(), why.c_str()); return; }
     for (const char* part : { "machines", "goods", "materials", "mix" }) if (const Table* t = d.One(part)) for (const auto& [k, v] : t->keys) { priced[k] = std::max(0.0, t->Number(k)); sorted[k] = part; }
     const auto Words = [&](const char* part, std::map<std::string, std::string>* to) { if (const Table* t = d.One(part)) for (const auto& [k, v] : t->keys) (*to)[k] = t->Text(k); };
-    Words("names", &named); Words("about", &abouts); Words("needs", &needs);
+    Words("names", &named); Words("about", &abouts); Words("needs", &needs); Words("find", &finds);
 }
 static bool Sold(const std::string& id) { const auto s = sorted.find(id); return s == sorted.end() || (s->second != "materials" && s->second != "mix"); }      // the others their mod charges for itself
 static double Round(double v) { const double step = v < 1000 ? 10 : v < 10000 ? 100 : v < 100000 ? 500 : 5000; return std::max(step, std::round(v / step) * step); }
@@ -77,7 +77,7 @@ static void Build() {
         if (r.type < 0x100 || r.type > 0x103 || by.count(r.name)) continue;
         if (!Sold(r.name)) continue;
         Item it; it.id = r.name; it.title = Clean(named.count(it.id) ? named[it.id] : r.title); if (const auto m = from.find(it.id); m != from.end()) it.mod = m->second;
-        it.about = abouts.count(it.id) ? abouts[it.id] : ""; it.needs = needs.count(it.id) ? needs[it.id] : "";
+        it.about = abouts.count(it.id) ? abouts[it.id] : ""; it.needs = needs.count(it.id) ? needs[it.id] : ""; it.find = finds.count(it.id) ? finds[it.id] : "";
         const auto f = facts.find(it.id); const Facts w = f == facts.end() ? Facts{} : f->second; it.kg = w.kg;
         it.sort = r.type == 0x102 ? Sort::trailer : r.type == 0x103 ? Sort::piece : r.type == 0x101 ? (w.fits ? Sort::attachment : Sort::piece) : f == facts.end() || w.wheels || w.track >= .15 ? Sort::vehicle : Sort::piece;
         if (const auto s = sorted.find(it.id); s != sorted.end()) it.sort = s->second == "goods" ? Sort::piece : r.type == 0x102 ? Sort::trailer : r.type == 0x100 ? Sort::vehicle : it.sort == Sort::piece ? Sort::attachment : it.sort;
@@ -91,7 +91,7 @@ static void Build() {
 void Init(const MLApi* a, const char* mod) { ml = a; MOD = mod; }
 static std::string own;
 static void ReadAll() {
-    priced.clear(); named.clear(); sorted.clear(); abouts.clear(); needs.clear();
+    priced.clear(); named.clear(); sorted.clear(); abouts.clear(); needs.clear(); finds.clear();
     for (const Told& t : told) { if (t.dollars >= 0) { priced[t.id] = t.dollars; sorted[t.id] = t.sort.empty() ? "goods" : t.sort; } if (!t.title.empty()) named[t.id] = t.title; if (!t.about.empty()) abouts[t.id] = t.about; if (!t.needs.empty()) needs[t.id] = t.needs; }
     mods::Files("prices.toml", [](const mods::Mod&, const std::string& f) { ReadPrices(f); });
     if (!own.empty()) ReadPrices(own);

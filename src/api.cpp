@@ -4,6 +4,7 @@
 #include "fleet.h"
 #include "game/game.h"
 #include "host.h"
+#include "loose.h"
 #include "screen.h"
 #include <algorithm>
 #include <cmath>
@@ -65,6 +66,15 @@ void Put(uintptr_t site, const EconomyTruck& t, const Data& from) {
     for (const Table* o : from.All("other")) { const std::string mod = o->Text("mod"), text = o->Text("text"); const auto h = std::find_if(haulers.begin(), haulers.end(), [&](const Hauler& x) { return x.mod == mod; }); if (h == haulers.end()) { ml->Toast(("Part of the load is lost: it needs the mod " + mod).c_str()); continue; } Safely(mod, [&] { h->put(site, &t, text.c_str()); }); }
 }
 
+// ---- deliveries
+struct Carrier { std::string mod; int (*take)(uintptr_t, const EconomyOrder*); }; static std::vector<Carrier> carriers; static uint32_t last_order = 0;
+static int Carries(const char* mod, int (*take)(uintptr_t, const EconomyOrder*)) { if (!mod || !*mod) return 0; std::erase_if(carriers, [&](const Carrier& c) { return c.mod == mod; }); if (take) carriers.push_back({ mod, take }); return 1; }
+uint32_t Offer(uintptr_t site, const std::string& item, const std::string& title, int sort, double left, double kg, double x, double z) {
+    const EconomyOrder o{ ++last_order, item.c_str(), title.c_str(), sort, left, kg, { x, z } };
+    for (const Carrier& c : carriers) { int yes = 0; if (Safely(c.mod, [&] { yes = c.take(site, &o); }) && yes) return o.id; } return 0;
+}
+static uintptr_t Deliver(uint32_t order, double x, double z, float yaw, int exact, char* why, int n) { std::string no; const uintptr_t m = std::isfinite(x) && std::isfinite(z) && std::isfinite(yaw) ? fleet::Deliver(order, x, z, yaw, exact != 0, &no) : 0; if (why) Copy(why, n, no); return m; }
+
 static int Note(uint32_t tag, const char* key, char* out, int n) { Copy(out, n, ""); const economy::Tag* t = key ? host::Record().Get(tag) : nullptr; if (!t) return 0; const auto i = t->notes.find(key); if (i == t->notes.end()) return 0; Copy(out, n, i->second); return 1; }
 static void SetNote(uint32_t tag, const char* key, const char* text) { economy::Tag* t = key && *key ? host::Record().Get(tag) : nullptr; if (!t) return; if (text && *text) t->notes[key] = text; else t->notes.erase(key); }
 static const EconomyApi TABLE = { ECONOMY_API,
@@ -72,7 +82,9 @@ static const EconomyApi TABLE = { ECONOMY_API,
     Item, [](const char* i) { return i ? host::Price(i) : -1.; }, Title,
     [](const char* m) { if (m && *m) host::Counts(m); }, [](const char* m, double have) { if (m && *m && std::isfinite(have)) host::Measure(m, have); }, Lays,
     fleet::Tag, Note, SetNote, fleet::Paid, Hauls,
-    browser::Site, []() -> int { return screen::IsOpen(); }, [](const char* a) { screen::Open(T(a)); }
+    browser::Site, []() -> int { return screen::IsOpen(); }, [](const char* a) { screen::Open(T(a)); },
+    Carries, Deliver, [](uint32_t o, double m3) { return std::isfinite(m3) ? loose::Tipped(o, m3) : 0; }, [](uint32_t o) { if (!fleet::GiveBack(o)) loose::GiveBack(o); },
+    [] { return host::Company().Founded() ? host::Slug().c_str() : ""; }
 };
 void Init(const MLApi* a, const char* mod) { ml = a; MOD = mod; }
 }

@@ -57,7 +57,7 @@ static void Shop(const Where& w, const Site& s, const std::string& path) {
         ui::Field("##find", find, sizeof find, "Search this shop"); ui::Gap(2); bool any = false;
         if (hire) Note("You pay for each hour you work on the map it stands on. You need a day's hire in hand to start."); 
         for (size_t x = 0; x < stock.size(); x++) {
-            const catalog::Item& i = *stock[x]; if ((!path.empty() && (!cats[x] || cats[x]->id != path)) || !ui::Has(i.title + " " + i.mod, find)) continue; any = true;
+            const catalog::Item& i = *stock[x]; if ((!path.empty() && (!cats[x] || cats[x]->id != path)) || !ui::Has(i.title + " " + i.mod + ", " + i.find, find)) continue; any = true;
             const Cents price = hire ? catalog::Hire(i) : host::Cost(i.id); const std::string small = i.kg > 0 ? (i.kg < 1000 ? Count(std::round(i.kg)) + " kg" : Count(std::round(i.kg / 100) / 10) + " t") : cats[x] ? cats[x]->title : "";
             if (Line(i, i.id, small, Dollars(price) + (hire ? " /h" : ""), i.guessed ? "estimated price" : "")) {
                 ui::Card c("##open"); ui::Photo(i.id, 200); About(i); if (!i.mod.empty()) Row("From the mod", i.mod); if (hire) Row("A day of 8 hours", Dollars(price * 8)); else if (i.sort != catalog::Sort::piece) Row("To hire instead, by the hour", Dollars(catalog::Hire(i)));
@@ -82,7 +82,7 @@ static void UsedLot(const Where& w, const Site&) {
 static int HeapOf(const Loose& l) { static const char* const LOOKS[] = { "sand", "gravel", "clay", "dirt" }; for (int i = 0; i < 4; i++) if (l.look == LOOKS[i]) return ui::HEAP + i; return ui::HEAP + 3; }
 static void Yard(const Where& w) {
     static std::string on; static float slid = -1; const economy::Company& c = host::Company(); bool any = false;
-    Note("Say how much, then put up the delivery flag where you want it. It is tipped there within seconds. More takes longer."); ui::Gap(2);
+    Note("Say how much, then put up the delivery flag where you want it tipped. More takes longer."); ui::Gap(2);
     if (ImGui::BeginChild("##yard")) for (const Loose& l : host::Web().loose) {
         const int number = w.site ? game::Material(w.site, l.id.c_str()) : -1; if (w.site && number < 0) continue; any = true;
         const double each = loose::Price(w.site, l), kg = game::Weight(w.site, number); ImGui::PushID(l.id.c_str());
@@ -188,7 +188,7 @@ static void Bids(const Where& w, const std::string& path) {
         if (k.stage == Stage::offered) { if (!k.winner.empty()) Note("You won this job. Sign it when you are ready."); if (c.reputation < k.needs) Dim("You need a reputation of " + Count(k.needs), paper::kRed); else if (const std::string no = c.Lacks(k); !no.empty()) Dim("It needs " + no, paper::kRed); else if (Button("Sign the contract", true)) accept = k.id; }
         if (k.stage == Stage::active) {
             if (const std::string no = c.Lacks(k); !no.empty()) Dim("It needs " + no + ". Without it the work cannot be counted", paper::kRed);
-            if (w.rows) { pages::Visit(w, k.map, "Go to the site"); pages::Next(); } else if (k.map != host::Map()) Dim("Go to its map from the start screen"); else if (k.Ready() && Button("Hand it over", true)) finish = k.id;
+            if (w.rows || k.map != host::Map()) { pages::Visit(w, k.map, "Go to the site"); pages::Next(); } else if (k.Ready() && Button("Hand it over", true)) finish = k.id;
             if ((w.rows || k.map == host::Map()) && !k.Ready() && ui::Sure(k.id, "Give it up", "Sure? You pay back what you got for signing")) quit = k.id;
         }
         if (k.stage == Stage::done) Dim("Done, for " + Dollars(k.pays - k.Off() + k.advance) + (k.Off() ? ". It was late: " + Dollars(k.Off()) + " less" : "")); if (k.stage == Stage::failed) Dim("Given up", paper::kRed); if (k.stage == Stage::lost) Dim(k.winner.empty() ? "Your price was too high: " + Dollars(k.bid) : k.winner + " got it. You asked " + Dollars(k.bid), paper::kRed);
@@ -197,7 +197,7 @@ static void Bids(const Where& w, const std::string& path) {
     const auto& kinds = host::Web().jobs; const bool any_kind = std::any_of(kinds.begin(), kinds.end(), [&](const JobKind& j) { Contract x; x.mods = j.mods; for (const JobGoal& g : j.goals) x.goals.push_back({ g.metric, g.text }); return c.Lacks(x).empty(); });
     if (!shown) Note(path == "offers" ? "Nothing to sign. Win a bid first." : path == "underway" ? "No work under way." : path == "done" ? "Nothing yet." : any_kind ? "No jobs are out for bids now. New ones come in as you work." : "There are no jobs here yet. Jobs come with other mods, such as Power and Concrete & Asphalt. The map's own jobs pay the company too."); ImGui::EndChild();
     if (!accept.empty()) { if (c.Accept(accept, &why)) { host::Changed(); browser::Go("bidboard.dirt/underway"); } else pages::Say(why); }       // only now: these change the list
-    if (!finish.empty()) { if (c.Finish(finish, &why)) { host::Changed(); pages::Say("Handed over. You have been paid"); } else pages::Say(why); }
+    if (!finish.empty()) { if (c.Finish(finish, &why)) { host::Changed(); pages::Say("Handed over. You have been paid. Office, Overview: pack up what goes home"); } else pages::Say(why); }
     if (!quit.empty() && c.GiveUp(quit)) host::Changed();
     if (!bid.empty()) { if (c.Bid(bid, price, &why)) { host::Changed(); pages::Say("Your bid is in"); } else pages::Say(why); }
 }
@@ -249,7 +249,7 @@ void Start(const Where& w, const std::string& search) {
     if (!search.empty()) {
         int n = Tiles("Sites", [&](const Site& s) { return ui::Has(s.title + " " + s.slogan + " " + s.address, search.c_str()); }), m = 0; auto Head = [&] { if (!m++) ui::Sub("Goods"); };
         for (const Site& s : host::Web().sites) if (s.kind == "loose") for (const Loose& l : host::Web().loose) if (ui::Has(l.title, search.c_str())) { Head(); if (ui::Ware(("##l" + l.id).c_str(), l.id, HeapOf(l), l.title, s.title, (w.site ? "" : "from ") + Dollars(std::llround(loose::Price(w.site, l) * 100)) + " /m3", "", false)) browser::Go(s.address); }
-        for (const auto& i : catalog::All()) if (m < 40 && ui::Has(i.title, search.c_str())) for (const Site& s : host::Web().sites) if (s.kind == "shop" && host::Web().Sells(s, WareOf(i))) { Head(); if (ui::Ware(("##i" + i.id).c_str(), i.id, (int)i.sort, i.title, s.title, Dollars(host::Cost(i.id)), "", false)) { browser::Go(s.address); snprintf(find, sizeof find, "%s", i.title.c_str()); } break; }
+        for (const auto& i : catalog::All()) if (m < 40 && ui::Has(i.title + ", " + i.find, search.c_str())) for (const Site& s : host::Web().sites) if (s.kind == "shop" && host::Web().Sells(s, WareOf(i))) { Head(); if (ui::Ware(("##i" + i.id).c_str(), i.id, (int)i.sort, i.title, s.title, Dollars(host::Cost(i.id)), "", false)) { browser::Go(s.address); snprintf(find, sizeof find, "%s", i.title.c_str()); } break; }
         if (!n && !m) Note("Nothing found for \"" + search + "\"."); return;
     }
     Todo(w); ui::Gap(2); const auto Is = [](const Site& s, std::initializer_list<const char*> kinds) { return std::any_of(kinds.begin(), kinds.end(), [&](const char* q) { return s.kind == q; }); };

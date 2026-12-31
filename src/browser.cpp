@@ -10,7 +10,8 @@
 namespace browser {
 using namespace economy; using Where = pages::Where;
 static const MLApi* ml; static const char* MOD;
-static std::vector<std::string> past{ "start.dirt" }; static size_t here = 0; static bool top = true; static char typed[128] = ""; static bool typing = false;
+static const char* const HOME_SITE = "diggle.dirt";                 // the list of all sites, and the search
+static std::vector<std::string> past{ HOME_SITE }; static size_t here = 0; static bool top = true; static char typed[128] = ""; static bool typing = false;
 struct Own { economy::Site look; std::string address; EconomySite f; int faults = 0; }; static std::deque<Own> owned;
 
 static std::string Host() { std::string s; for (char c : host::Slug()) if (c != '_') s += c; return (s.empty() ? "office" : s) + ".dirt"; }
@@ -18,12 +19,12 @@ static std::string Clean(std::string a) { a = ui::Trim(a.c_str()); for (char& c 
 static std::string Name(const std::string& a) { return a.substr(0, a.find('/')); }
 static std::string Path(const std::string& a) { const size_t k = a.find('/'); return k == std::string::npos ? "" : a.substr(k + 1); }
 void Go(const std::string& to) {
-    std::string a = Clean(to); if (a.empty()) a = "start.dirt"; if (Name(a) == Host()) a = "office" + a.substr(Name(a).size()); const std::string n = Name(a);
+    std::string a = Clean(to); if (a.empty()) a = HOME_SITE; if (Name(a) == "start.dirt") a = HOME_SITE + a.substr(10); if (Name(a) == Host()) a = "office" + a.substr(Name(a).size()); const std::string n = Name(a);
     for (const Own& o : owned) if (o.address == n + ".dirt") { Go(o.address + a.substr(n.size())); return; }
-    if (n != "office" && n != "start.dirt" && !host::Web().Find(n) && std::none_of(owned.begin(), owned.end(), [&](const Own& o) { return o.address == n; })) { if (host::Web().Find(n + ".dirt")) a = n + ".dirt" + a.substr(n.size()); else a = "start.dirt/" + ui::Trim(to.c_str()); }       // words are searched for
+    if (n != "office" && n != HOME_SITE && !host::Web().Find(n) && std::none_of(owned.begin(), owned.end(), [&](const Own& o) { return o.address == n; })) { if (host::Web().Find(n + ".dirt")) a = n + ".dirt" + a.substr(n.size()); else a = std::string(HOME_SITE) + "/" + ui::Trim(to.c_str()); }       // words are searched for
     sites::Clear(); if (a == past[here]) { top = true; return; } past.resize(here + 1); past.push_back(a); if (past.size() > 40) past.erase(past.begin()); here = past.size() - 1; top = true; pages::Unfold();
 }
-void Fresh() { past = { "start.dirt" }; here = 0; top = true; pages::Unfold(); }
+void Fresh() { past = { HOME_SITE }; here = 0; top = true; pages::Unfold(); }
 void Init(const MLApi* a, const char* mod) { ml = a; MOD = mod; }
 int Site(const EconomySite* s) {
     if (!s || !s->address || !s->title || !s->draw) return 0; auto T = [](const char* t) { return std::string(t ? t : ""); }; Own o; o.address = Clean(s->address); o.f = *s; o.look.address = o.address; o.look.title = s->title; o.look.slogan = T(s->slogan); o.look.kind = "own";
@@ -39,7 +40,7 @@ static std::vector<std::string> marks; static std::string marks_of; static bool 
 static std::string MarksFile() { return host::Home() + "/browser.toml"; }
 static void Marks() {
     const std::string of = host::Home() + "|" + std::to_string(host::Web().sites.size()) + "|" + host::Slug(); if (of == marks_of) return; marks_of = of; marks.clear(); std::string t, why; Data d; marks_own = ReadFile(MarksFile(), &t) && Parse(t, &d, &why) && d.top.Find("bookmarks");
-    if (marks_own) marks = d.top.Texts("bookmarks"); else { marks.push_back("office"); for (const economy::Site& s : host::Web().sites) if (s.marked) marks.push_back(s.address); for (const Own& o : owned) marks.push_back(o.address); }
+    if (marks_own) marks = d.top.Texts("bookmarks"); else { marks.push_back("office"); marks.push_back(HOME_SITE); for (const economy::Site& s : host::Web().sites) if (s.marked) marks.push_back(s.address);  }
 }
 static void Mark(const std::string& a) { const auto i = std::find(marks.begin(), marks.end(), a); if (i == marks.end()) marks.push_back(a); else marks.erase(i); marks_own = true; Data d; Array l; for (const std::string& m : marks) l.push_back(m); d.top.Set("bookmarks", l); std::string why; SaveSafely(MarksFile(), Write(d), &why); }
 
@@ -50,7 +51,7 @@ static ui::Look LookOf(const economy::Site& s) {
     const ImVec4 p = ImGui::ColorConvertU32ToFloat4(l.page); l.bad = p.x + p.y + p.z < 1.2f ? IM_COL32(255, 122, 104, 255) : paper::kRed; return l;      // red that can be read on it
 }
 static economy::Site Office() { economy::Site s; s.address = "office"; s.title = host::Company().name; s.slogan = "Company office"; s.kind = "office"; return s; }
-static economy::Site StartSite() { economy::Site s; s.address = "start.dirt"; s.title = "Start"; s.slogan = "What to do next, and all sites"; s.kind = "start"; s.page = "#f2efe6"; s.panel = "#ffffff"; s.ink = "#2a2620"; s.muted = "#7b7466"; s.accent = "#8a5a2b"; s.head = "#5a3d22"; s.on_head = "#f6ead2"; s.round = 6; return s; }
+static economy::Site StartSite() { economy::Site s; s.address = HOME_SITE; s.title = "Diggle"; s.slogan = "All sites, and what they sell"; s.kind = "start"; s.page = "#ffffff"; s.panel = "#f4f1ea"; s.ink = "#2a2620"; s.muted = "#7b7466"; s.accent = "#8a5a2b"; s.head = "#e8a11c"; s.on_head = "#f6ead2"; s.round = 6; return s; }
 
 // ---- the window's own parts
 constexpr ImU32 FRAME = IM_COL32(52, 48, 43, 255), BAR = IM_COL32(74, 69, 62, 255), FIELD = IM_COL32(38, 35, 31, 255), PALE = IM_COL32(236, 229, 214, 255), DULL = IM_COL32(168, 159, 143, 255);
@@ -108,15 +109,15 @@ bool Frame(const Where& w, const char* close) {
     const ImVec2 f0 = ImGui::GetCursorScreenPos(); const float fw = b.x - 46 * k - f0.x; const std::string shown = name == "office" ? Host() + (path.empty() ? "" : "/" + path) : at; if (!typing) snprintf(typed, sizeof typed, "%s", shown.c_str()); bool enter; {
         ImGui::PushStyleColor(ImGuiCol_FrameBg, FIELD); ImGui::PushStyleColor(ImGuiCol_Text, PALE); ImGui::PushStyleColor(ImGuiCol_TextDisabled, DULL); ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, paper::Col(PALE, .3f)); ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 14 * k); ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14 * k, 5.5f * k)); ImGui::SetNextItemWidth(fw); paper::Font f(paper::fLabel, paper::kLabel * .92f);
         enter = ImGui::InputTextWithHint("##address", "Type an address, or what you are looking for", typed, sizeof typed, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll); typing = ImGui::IsItemActive(); ui::Keep(typed, sizeof typed); ImGui::PopStyleVar(2); ImGui::PopStyleColor(4); }
-    ImGui::SetCursorScreenPos(ImVec2(b.x - 38 * k, a.y + r1 + 6 * k)); if (Icon("##star", STAR, name != "start.dirt", std::find(marks.begin(), marks.end(), name) != marks.end())) Mark(name);
+    ImGui::SetCursorScreenPos(ImVec2(b.x - 38 * k, a.y + r1 + 6 * k)); if (Icon("##star", STAR, name != HOME_SITE, std::find(marks.begin(), marks.end(), name) != marks.end())) Mark(name);
     ImGui::SetCursorScreenPos(ImVec2(a.x + 10 * k, a.y + r1 + r2)); ImGui::PushClipRect(ImVec2(a.x, a.y + r1 + r2), ImVec2(b.x - 6 * k, a.y + r1 + r2 + r3), true); std::string mark; bool first = true;
-    for (const std::string& m : marks) { const economy::Site* q = host::Web().Find(m); for (const Own& o : owned) if (o.address == m) q = &o.look; if ((!q && m != "office") || (q && !sites::Open(*q))) continue; const std::string t = m == "office" ? "Your office" : q->title; float tw; { paper::Font f(paper::fLabel, paper::kSmall); tw = ImGui::CalcTextSize(t.c_str()).x + 24 * k; }
+    for (const std::string& m : marks) { const economy::Site* q = host::Web().Find(m); static const economy::Site home = StartSite(); if (m == HOME_SITE) q = &home; for (const Own& o : owned) if (o.address == m) q = &o.look; if ((!q && m != "office") || (q && !sites::Open(*q))) continue; const std::string t = m == "office" ? "Your office" : q->title; float tw; { paper::Font f(paper::fLabel, paper::kSmall); tw = ImGui::CalcTextSize(t.c_str()).x + 24 * k; }
         if (!first) { ImGui::SameLine(0, 1 * k); if (ImGui::GetCursorScreenPos().x + tw > b.x - 8 * k) { ImGui::NewLine(); break; } } first = false; if (Chip("##m" + m, t, m == name, m == "office" ? paper::kPaperTop : Hex(q->head, PALE), q ? (float)q->round : 0)) mark = m; }
     ImGui::PopClipRect();
     // the page
     const float y0 = a.y + r1 + r2 + r3; ImGui::SetCursorScreenPos(ImVec2(a.x + edge, y0)); {
         ui::Wear wear(look); dl->AddRectFilled(ImVec2(a.x + edge, y0), ImVec2(b.x - edge, b.y - edge), look.page); if (name == "office") dl->AddRectFilledMultiColor(ImVec2(a.x + edge, y0), ImVec2(b.x - edge, b.y - edge), paper::kPaperTop, paper::kPaperTop, paper::kPaperBot, paper::kPaperBot);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0)); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0)); ImGui::BeginChild("##view", ImVec2(z.x - 2 * edge, b.y - edge - y0)); std::vector<std::pair<std::string, std::string>> parts; if (name == "office") parts = pages::Office(w.rows != nullptr); else if (found) parts = sites::Parts(s); Banner(s, parts, path); ImGui::PopStyleVar(2);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0)); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0)); ImGui::BeginChild("##view", ImVec2(z.x - 2 * edge, b.y - edge - y0)); std::vector<std::pair<std::string, std::string>> parts; if (name == "office") parts = pages::Office(w.rows != nullptr); else if (found) parts = sites::Parts(s); if (s.kind != "start") Banner(s, parts, path); ImGui::PopStyleVar(2);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22 * k, 12 * k)); if (top) { ImGui::SetNextWindowScroll(ImVec2(0, 0)); top = false; } ImGui::PushID(at.c_str());
         if (ImGui::BeginChild("##page", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding)) { ImGui::PopStyleVar(); Page(at, [&] { if (name == "office") pages::Office(w, path); else if (own) DrawOwn(*own, w, path); else if (found && found->kind != "own") sites::Draw(w, *found, path); else sites::Start(w, path); }); } else ImGui::PopStyleVar(); ImGui::EndChild(); ImGui::PopID();
         if (const std::string t = pages::Saying(); !t.empty()) {  // a strip over the foot of the page: nothing moves under the mouse
@@ -124,6 +125,6 @@ bool Frame(const Where& w, const char* close) {
             up->AddRectFilled(ImVec2(x, y), ImVec2(x + wide, y + 38 * k), IM_COL32(38, 35, 31, 240), 8 * k); up->PushClipRect(ImVec2(x, y), ImVec2(x + wide - 8 * k, y + 38 * k), true); up->AddText(ImVec2(x + 22 * k, y + std::floor((38 * k - q.y) / 2)), PALE, t.c_str()); up->PopClipRect();
         } ImGui::EndChild();
     }
-    if (to != was) { here = to; top = true; pages::Unfold(); pages::Hush(); } if (start) { pages::Hush(); Go("start.dirt"); } if (!mark.empty()) { pages::Hush(); Go(mark); } if (enter) { const std::string t = typed; typing = false; Go(t); } return shut;
+    if (to != was) { here = to; top = true; pages::Unfold(); pages::Hush(); } if (start) { pages::Hush(); Go(HOME_SITE); } if (!mark.empty()) { pages::Hush(); Go(mark); } if (enter) { const std::string t = typed; typing = false; Go(t); } return shut;
 }
 }

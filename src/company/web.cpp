@@ -15,7 +15,7 @@ void Web::Read(const Data& d, const std::string& mod, std::vector<std::string>* 
     for (const Table* t : d.All("site")) {
         Site s; s.address = Low(t->Text("address")); s.title = t->Text("title"); s.slogan = t->Text("slogan"); s.kind = t->Text("kind", "page"); s.bank = t->Text("bank"); s.text = t->Text("text"); s.sells = t->Texts("sells"); s.mod = mod;
         s.page = t->Text("page"); s.panel = t->Text("panel"); s.ink = t->Text("ink"); s.muted = t->Text("muted"); s.accent = t->Text("accent"); s.on_accent = t->Text("on_accent"); s.head = t->Text("head"); s.on_head = t->Text("on_head"); s.font = t->Text("font");
-        s.round = std::clamp(t->Number("round", 4), 0.0, 16.0); s.marked = t->Flag("bookmark", true);
+        s.round = std::clamp(t->Number("round", 4), 0.0, 16.0); s.marked = t->Flag("bookmark", false);
         if (s.address.empty() || s.title.empty() || s.address.find_first_of("/ ") != std::string::npos) { no("a [[site]] needs an address without / or spaces, and a title"); continue; }
         if (std::find(std::begin(KINDS), std::end(KINDS), s.kind) == std::end(KINDS)) { no(s.address + ": there is no kind '" + s.kind + "'"); continue; }
         if (s.kind == "bank" && s.bank.empty()) { no(s.address + ": a bank's site names its bank"); continue; }

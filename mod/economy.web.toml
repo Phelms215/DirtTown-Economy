@@ -82,7 +82,7 @@ round = 6
 [[site]]
 address = "pitandpile.dirt"
 title = "Pit & Pile"
-slogan = "Sand, gravel and dirt, tipped where you want it"
+slogan = "Sand, gravel and dirt by the m3"
 kind = "loose"
 page = "#f3ecdf"
 panel = "#fffaf0"
@@ -162,7 +162,6 @@ head = "#ffd400"
 on_head = "#d6187a"
 font = "heavy"
 round = 12
-bookmark = false
 
 [[bank]]
 id = "granite"

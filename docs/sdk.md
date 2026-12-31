@@ -45,7 +45,7 @@ text = "..."                    # bank, page
 page = "#ffffff"                # colours: page, panel, ink, muted, accent, on_accent, head, on_head
 font = "plain"                  # plain, heavy or typed
 round = 4                       # how round its corners are, 0 to 16
-bookmark = true
+bookmark = false                # true: in the bookmark bar from the start. Every site is listed on Diggle
 ```
 A shop with nothing in stock is not listed. Voltline Supply, for power lines, shows up once a mod brings something for its department `electrical`.
 

@@ -77,18 +77,18 @@ static void UsedLot(const Where& w, const Site&) {
 }
 
 // ---- loose material by the m3
+static int HeapOf(const Loose& l) { static const char* const LOOKS[] = { "sand", "gravel", "clay", "dirt" }; for (int i = 0; i < 4; i++) if (l.look == LOOKS[i]) return ui::HEAP + i; return ui::HEAP + 3; }
 static void Yard(const Where& w) {
     static std::string on; static float slid = -1; const economy::Company& c = host::Company(); bool any = false;
     Note("Say how much, then put up the delivery flag where you want it. It is tipped there within seconds. More takes longer."); ui::Gap(2);
     if (ImGui::BeginChild("##yard")) for (const Loose& l : host::Web().loose) {
         const int number = w.site ? game::Material(w.site, l.id.c_str()) : -1; if (w.site && number < 0) continue; any = true;
-        static const char* const LOOKS[] = { "sand", "gravel", "clay", "dirt" }; int look = 3; for (int i = 0; i < 4; i++) if (l.look == LOOKS[i]) look = i;
         const double each = loose::Price(w.site, l), kg = game::Weight(w.site, number); ImGui::PushID(l.id.c_str());
-        if (ui::Ware("##l", l.id, ui::HEAP + look, l.title, kg > 0 ? Count(std::round(kg / 100) / 10) + " t in a m3" : "", Dollars(std::llround(each * 100)) + " /m3", "", on == l.id)) on = on == l.id ? "" : l.id;
+        if (ui::Ware("##l", l.id, HeapOf(l), l.title, kg > 0 ? Count(std::round(kg / 100) / 10) + " t in a m3" : "", (w.site ? "" : "from ") + Dollars(std::llround(each * 100)) + " /m3", "", on == l.id)) on = on == l.id ? "" : l.id;
         if (on == l.id) {
             ui::Card card("##open"); if (!l.about.empty()) Note(l.about, paper::kInk); if (slid < 0) slid = .22f; const double raw = loose::LEAST + (loose::MOST - loose::LEAST) * slid * slid, m3 = raw < 20 ? std::round(raw) : std::round(raw / 5) * 5;
             ui::Slide("##much", "Amount", &slid, Count(m3) + " m3"); if (kg > 0) Row("Weight", Count(std::round(m3 * kg / 100) / 10) + " t"); Row("The heap", Count(std::round(HeapRadius(m3) * 20) / 10) + " m wide, " + Count(std::round(HeapHeight(m3) * 10) / 10) + " m high");
-            const Cents bill = std::llround(each * m3) * 100; Row("Together", Dollars(bill), bill > c.Money() ? paper::kRed : paper::kInk);
+            const Cents bill = std::llround(each * m3) * 100; Row(w.site ? "Together" : "Together, from", Dollars(bill), bill > c.Money() ? paper::kRed : paper::kInk);
             if (!w.site) Note("You can order it when you are on the map where you need it."); else if (w.station) Note("Open your company's window on foot to order it: you have to stand where it goes."); else if (bill > c.Money()) Note("You cannot have it now: the company is " + Dollars(bill - c.Money()) + " short.", paper::kRed);
             else if (game::CellSize(w.site) <= 0) Note("It cannot be delivered with this version of the game.", paper::kRed); else if (Button("Show where it goes", true)) { loose::Start(l, m3); screen::Close(); }
         }
@@ -189,7 +189,7 @@ void Draw(const Where& w, const Site& s, const std::string& path) {
 // ---- the first page
 static void Todo(const Where& w) {                                // what a new company would do next
     const economy::Company& c = host::Company(); auto Step = [&](const std::string& t, const char* word, const char* to) { ui::Card card("##next"); ui::Text(ui::Head(), paper::kSection, "What next?"); Note(t, paper::kInk); if (word && Button(word, true)) browser::Go(to); };
-    std::string hire = "start.dirt"; for (const Site* s : browser::All()) if (s->kind == "rental") { hire = s->address; break; }
+    std::string hire = "diggle.dirt"; for (const Site* s : browser::All()) if (s->kind == "rental") { hire = s->address; break; }
     int offered = 0, asked = 0, open = 0; const Contract* on = nullptr; for (const Contract& k : c.Contracts()) { offered += k.stage == Stage::offered && c.reputation >= k.needs && c.Lacks(k).empty(); asked += k.stage == Stage::tender && k.bid; open += k.stage == Stage::tender && !k.bid && c.reputation >= k.needs && c.Lacks(k).empty(); if (k.stage == Stage::active && (!on || k.map == host::Map())) on = &k; }
     for (const Loan& l : c.Loans()) if (l.missed) { Step("A loan payment is late. Pay it, or the bank takes one of your machines.", nullptr, nullptr); return; }
     if (on && on->Ready()) Step("The work for " + on->client + " is done. Hand it over and get paid.", "Your contracts", "bidboard.dirt/underway");
@@ -201,20 +201,35 @@ static void Todo(const Where& w) {                                // what a new 
     else Step("Look for work. Clients say what they want and about what they can spend, and you name your price.", "Jobs out for bids", "bidboard.dirt");
 }
 static ImU32 Hex(const std::string& t, ImU32 other) { if (t.size() != 7 || t[0] != '#') return other; const unsigned long v = strtoul(t.c_str() + 1, nullptr, 16); return IM_COL32((v >> 16) & 255, (v >> 8) & 255, v & 255, 255); }
+static void Tile(const Site& s, float tw, float th) {               // a site: its name in its own colors, and what it says of itself
+    const float k = paper::S(); ImGui::PushID(s.address.c_str()); const ImVec2 p = ImGui::GetCursorScreenPos(), q(p.x + tw, p.y + th); if (ImGui::InvisibleButton("##t", ImVec2(tw, th))) browser::Go(s.address);
+    const bool over = ImGui::IsItemHovered(); ImDrawList* dl = ImGui::GetWindowDrawList(); const float r = std::min((float)s.round, 8.f) * k; const ImU32 on = Hex(s.on_head, ui::look.on_head);
+    dl->AddRectFilled(p, q, Hex(s.head, ui::look.head), r); if (over) dl->AddRect(p, q, ui::look.accent, r, 0, paper::Px(3)); dl->PushClipRect(p, ImVec2(q.x - 6 * k, q.y), true);
+    { paper::Font f(s.font == "typed" ? paper::fMonoBold : s.font == "heavy" ? paper::fBlack : paper::fBold, paper::kSection * 1.1f); dl->AddText(ImVec2(p.x + 12 * k, p.y + 11 * k), on, s.title.c_str()); }
+    { paper::Font f(paper::fLabel, paper::kSmall); dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p.x + 12 * k, p.y + 40 * k), paper::Col(on, .85f), s.slogan.c_str(), nullptr, tw - 22 * k); } dl->PopClipRect(); ImGui::PopID();
+}
+static void Logo(float size) {                                    // in the colors of what lies on a job site
+    static const struct { const char* c; ImU32 col; } ALL[] = { { "D", IM_COL32(226, 146, 20, 255) }, { "i", IM_COL32(168, 88, 48, 255) }, { "g", IM_COL32(74, 120, 62, 255) }, { "g", IM_COL32(226, 146, 20, 255) }, { "l", IM_COL32(52, 96, 140, 255) }, { "e", IM_COL32(168, 88, 48, 255) } };
+    paper::Font f(paper::fBlack, size); float w = 0, h = 0; for (const auto& l : ALL) { const ImVec2 z = ImGui::CalcTextSize(l.c); w += z.x; h = std::max(h, z.y); } const float room = ImGui::GetContentRegionAvail().x; ImVec2 p = ImGui::GetCursorScreenPos(); p.x += std::floor((room - w) / 2);
+    for (const auto& l : ALL) { ImGui::GetWindowDrawList()->AddText(p, l.col, l.c); p.x += ImGui::CalcTextSize(l.c).x; } ImGui::Dummy(ImVec2(room, h));
+}
 void Start(const Where& w, const std::string& search) {
-    const economy::Company& c = host::Company(); const float k = paper::S();
+    const float k = paper::S(), full = ImGui::GetContentRegionAvail().x; static char ask[96] = ""; static std::string of; if (of != search) { of = search; snprintf(ask, sizeof ask, "%s", search.c_str()); }
+    if (search.empty()) ui::Gap(8); Logo(search.empty() ? 58.f : 34.f); ui::Gap(4);
+    const float wide = std::min(full, 560 * k); ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::floor((full - wide) / 2)); bool go; {
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, ui::look.panel); ImGui::PushStyleColor(ImGuiCol_Border, paper::Col(ui::look.ink, .25f)); ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 18 * k); ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, paper::Px(1)); ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(18 * k, 9 * k));
+        ImGui::SetNextItemWidth(wide); paper::Font f(paper::fLabel, paper::kLabel); go = ImGui::InputTextWithHint("##ask", "What do you need? A machine, a pole, gravel...", ask, sizeof ask, ImGuiInputTextFlags_EnterReturnsTrue); ui::Keep(ask, sizeof ask); ImGui::PopStyleVar(3); ImGui::PopStyleColor(2); }
+    ui::Gap(8); if (go) { browser::Go("diggle.dirt/" + ui::Trim(ask)); return; }
+    const float gap = 10 * k; const int cols = std::max(2, (int)(full / (230 * k))); const float tw = std::floor((full - gap * (float)(cols - 1)) / (float)cols), th = std::floor(78 * k);
+    auto Tiles = [&](const char* title, auto fits) { int n = 0; for (const Site* s : browser::All()) if (fits(*s)) { if (!n) ui::Sub(title); if (n++ % cols) ImGui::SameLine(0, gap); Tile(*s, tw, th); } if (n) ui::Gap(4); return n; };
     if (!search.empty()) {
-        ui::Text(ui::Head(), paper::kSection, "Found for \"" + search + "\""); int n = 0;
-        for (const Site* q : browser::All()) if (const Site& s = *q; ui::Has(s.title + " " + s.slogan + " " + s.address, search.c_str())) { n++; ImGui::PushID(s.address.c_str()); if (ui::Pick("##s", s.title + ": " + s.slogan, s.address, false)) browser::Go(s.address); ImGui::PopID(); }
-        for (const auto& i : catalog::All()) if (n < 40 && ui::Has(i.title, search.c_str())) for (const Site& s : host::Web().sites) if (s.kind == "shop" && host::Web().Sells(s, WareOf(i))) { n++; ImGui::PushID(i.id.c_str()); if (ui::Pick("##i", i.title + ", at " + s.title, Dollars(host::Cost(i.id)), false)) { browser::Go(s.address); snprintf(find, sizeof find, "%s", i.title.c_str()); } ImGui::PopID(); break; }
-        if (!n) Note("Nothing found."); return;
+        int n = Tiles("Sites", [&](const Site& s) { return ui::Has(s.title + " " + s.slogan + " " + s.address, search.c_str()); }), m = 0; auto Head = [&] { if (!m++) ui::Sub("Goods"); };
+        for (const Site& s : host::Web().sites) if (s.kind == "loose") for (const Loose& l : host::Web().loose) if (ui::Has(l.title, search.c_str())) { Head(); if (ui::Ware(("##l" + l.id).c_str(), l.id, HeapOf(l), l.title, s.title, (w.site ? "" : "from ") + Dollars(std::llround(loose::Price(w.site, l) * 100)) + " /m3", "", false)) browser::Go(s.address); }
+        for (const auto& i : catalog::All()) if (m < 40 && ui::Has(i.title, search.c_str())) for (const Site& s : host::Web().sites) if (s.kind == "shop" && host::Web().Sells(s, WareOf(i))) { Head(); if (ui::Ware(("##i" + i.id).c_str(), i.id, (int)i.sort, i.title, s.title, Dollars(host::Cost(i.id)), "", false)) { browser::Go(s.address); snprintf(find, sizeof find, "%s", i.title.c_str()); } break; }
+        if (!n && !m) Note("Nothing found for \"" + search + "\"."); return;
     }
-    Todo(w); ui::Gap(2); ui::Sub("Sites"); const float full = ImGui::GetContentRegionAvail().x, gap = 10 * k; const int cols = std::max(2, (int)(full / (230 * k))); const float tw = std::floor((full - gap * (float)(cols - 1)) / (float)cols), th = std::floor(74 * k); int n = 0;
-    for (const Site* one : browser::All()) {
-        const Site& s = *one; if (n++ % cols) ImGui::SameLine(0, gap); ImGui::PushID(s.address.c_str()); const ImVec2 p = ImGui::GetCursorScreenPos(), q(p.x + tw, p.y + th); if (ImGui::InvisibleButton("##t", ImVec2(tw, th))) browser::Go(s.address); const bool over = ImGui::IsItemHovered(); ImDrawList* dl = ImGui::GetWindowDrawList(); const float r = std::min((float)s.round, 8.f) * k;
-        const ImU32 head = Hex(s.head, ui::look.head), on = Hex(s.on_head, ui::look.on_head); dl->AddRectFilled(p, q, head, r); if (over) dl->AddRect(p, q, ui::look.accent, r, 0, paper::Px(3)); dl->PushClipRect(p, ImVec2(q.x - 6 * k, q.y), true);
-        { paper::Font f(s.font == "typed" ? paper::fMonoBold : s.font == "heavy" ? paper::fBlack : paper::fBold, paper::kSection * 1.1f); dl->AddText(ImVec2(p.x + 12 * k, p.y + 12 * k), on, s.title.c_str()); } { paper::Font f(paper::fLabel, paper::kSmall); std::string say = s.slogan; const float room = q.x - p.x - 24 * k; if (ImGui::CalcTextSize(say.c_str()).x > room) { while (!say.empty() && ImGui::CalcTextSize((say + "...").c_str()).x > room) { do say.pop_back(); while (!say.empty() && (say.back() & 0xC0) == 0x80); } while (!say.empty() && say.back() == ' ') say.pop_back(); say += "..."; } dl->AddText(ImVec2(p.x + 12 * k, p.y + 42 * k), paper::Col(on, .85f), say.c_str()); } dl->PopClipRect(); ImGui::PopID();
-    }
-    ui::Gap(4); ui::Sub("Lately"); const auto& l = c.Ledger(); for (size_t i = l.size(), m = 0; i-- > 0 && m < 5; m++) Row(l[i].why, (l[i].amount > 0 ? "+" : "") + Dollars(l[i].amount), l[i].amount < 0 ? paper::kRed : paper::kInk);
+    Todo(w); ui::Gap(2); const auto Is = [](const Site& s, std::initializer_list<const char*> kinds) { return std::any_of(kinds.begin(), kinds.end(), [&](const char* q) { return s.kind == q; }); };
+    Tiles("Shops and hire", [&](const Site& s) { return Is(s, { "shop", "used", "rental", "loose" }); }); Tiles("Work", [&](const Site& s) { return Is(s, { "bids" }); }); Tiles("Banks", [&](const Site& s) { return Is(s, { "bank" }); }); Tiles("More", [&](const Site& s) { return Is(s, { "page", "own" }); });
+    ui::Sub("Lately"); const auto& l = host::Company().Ledger(); for (size_t i = l.size(), m = 0; i-- > 0 && m < 5; m++) Row(l[i].why, (l[i].amount > 0 ? "+" : "") + Dollars(l[i].amount), l[i].amount < 0 ? paper::kRed : paper::kInk);
 }
 }

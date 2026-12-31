@@ -182,6 +182,7 @@ std::string Company::Save() const {
         for (const Rival& r : c.rivals) d.Add("rival").Set("contract", c.id).Set("name", r.name).Set("price", (double)r.price).Set("reputation", r.reputation);
     }
     for (const Paid& p : paid) d.Add("paid").Set("world", p.world).Set("sold", (double)p.sold).Set("jobs", Array(p.jobs.begin(), p.jobs.end()));
+    for (const Message& m : messages) d.Add("message").Set("text", m.text).Set("map", m.map).Set("from", m.from).Set("hour", m.hour).Set("read", m.read);
     for (const Entry& e : ledger) d.Add("entry").Set("id", e.id).Set("amount", (double)e.amount).Set("why", e.why).Set("map", e.map).Set("hour", e.hour);
     return Write(d);
 }
@@ -217,6 +218,7 @@ bool Company::Load(const std::string& text, std::string* why) {
     for (const Table* t : d.All("goal")) if (Contract* k = c.Job(t->Text("contract"))) k->goals.push_back({ t->Text("metric"), t->Text("text"), t->Number("need"), t->Number("have"), t->Flag("most"), t->Flag("fresh"), t->Number("base", -1) });
     for (const Table* t : d.All("rival")) if (Contract* k = c.Job(t->Text("contract"))) k->rivals.push_back({ t->Text("name"), Read(t->Number("price")), t->Number("reputation") });
     for (const Table* t : d.All("paid")) { Paid& p = c.In(t->Text("world")); p.sold = Read(t->Number("sold")); for (const std::string& j : t->Texts("jobs")) p.jobs.insert(j); }
+    for (const Table* t : d.All("message")) if (!t->Text("text").empty()) c.messages.push_back({ t->Text("text"), t->Text("map"), t->Text("from"), t->Number("hour"), t->Flag("read") });
     for (const Table* t : d.All("entry")) { c.ledger.push_back({ t->Text("id"), t->Text("why"), t->Text("map"), Read(t->Number("amount")), t->Number("hour") }); c.ids.insert(t->Text("id")); }
     *this = std::move(c);
     return true;
@@ -402,6 +404,17 @@ void Company::Day() {
     for (Account& a : accounts) { a.balance += (Cents)std::floor((double)a.balance * BankOf(a.bank).savings); a.average += ((double)a.balance - a.average) * .1; a.days++; }
 }
 std::vector<std::string> Company::News() { return std::exchange(news, {}); }
+bool Company::Told(const std::string& text, const std::string& map) const { return std::any_of(messages.begin(), messages.end(), [&](const Message& m) { return m.text == text && m.map == map; }); }
+bool Company::Tell(const std::string& text, const std::string& map, const std::string& from) {
+    if (text.empty()) return false;
+    for (const Message& m : messages) if (m.text == text && m.map == map && m.from == from && hour - m.hour < 1) return false;
+    messages.push_back({ text.substr(0, 500), map, from.substr(0, 60), hour, false });
+    if (messages.size() > KEPT) messages.erase(messages.begin(), messages.begin() + (ptrdiff_t)(messages.size() - KEPT));
+    return true;
+}
+int Company::Unread() const { return (int)std::count_if(messages.begin(), messages.end(), [](const Message& m) { return !m.read; }); }
+void Company::ReadAll() { for (Message& m : messages) m.read = true; }
+void Company::ClearMessages() { messages.clear(); }
 
 // ---- the headquarters
 double Company::M2(const std::string& kind) const { double n = 0; for (const Area& a : areas) if (a.kind == kind) n += a.M2(); return n; }

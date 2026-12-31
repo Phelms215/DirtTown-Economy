@@ -21,6 +21,7 @@ struct GameBuild {
     Routine rock_make, rock_remove, rock_drop, body_at, vehicles, place_at;
     uint32_t store;                                               // the station's rows, 0x20 each, the item's name first (not in the site)
     uint32_t poses;                                               // 0x160 bytes per machine
+    uint32_t mounted, holder;                                     // the machines that can be on another one, and in each of them: the one it is on
     Call store_draw; Routine store_draw_fn;
     uint32_t grid;                                                // the ground
     Routine cell, set_cell;                                       // one of its cells: 32 bytes, a base height, its layers' materials at +0xC, their thicknesses at +0x10
@@ -61,7 +62,7 @@ inline const GameBuild kBuilds[] = {
       { 0x4B4180, "534883ec20488b4228488b5038448944" },
       { 0xD52640, "555756534883ec484c8b896857010048" },
       { 0xFA56B0, "4157415641554154555756534881ec68" },
-      0x20952E0, 0x171B0,
+      0x20952E0, 0x171B0, 0x11BE8, 0x1050,
       { 0x1375426, 0x136D410 }, { 0x136D410, "4157415641554154555756534881ecf8" },
       0x3978, { 0x8F9FB0, "5756534c8b89580800" }, { 0x914620, "4157415641554154555756534883ec48" },
       0x2CB8, { 0xD5AA00, "534883ec304989ca80b940070100000f" },

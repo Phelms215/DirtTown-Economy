@@ -29,6 +29,11 @@ const std::string& Map() { return map; }
 const std::string& MapTitle() { return title; }
 const std::string& Home() { return home; }
 void Changed() { if (!dirty) dirty_at = ticks; dirty = true; }
+void Tell(const std::string& text, const char* from) {
+    if (text.empty()) return;
+    ml->Toast(text.c_str());
+    if (company.Founded() && refused.empty() && company.Tell(text, map, from ? from : "")) Changed();
+}
 bool Usable(std::string* why) { if (why) *why = refused; return refused.empty(); }
 
 static fs::path P(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
@@ -122,7 +127,7 @@ void Prepare(uintptr_t site) {
     const economy::Contract* c = company.Founded() ? company.Active(map) : nullptr; if (!c || record.laid.count(c->id) || failed.count(c->id) || !company.Lacks(*c).empty()) return;
     const auto l = layouts.find(c->id); if (l == layouts.end()) return;
     std::string why; const bool ok = api::Lay(site, *c, l->second, &why);
-    if (!ok) { ml->Log(MOD, "the site of %s could not be prepared: %s", c->id.c_str(), why.c_str()); ml->Toast((c->name + ": the site could not be prepared. mods/modloader.log says why").c_str()); failed.insert(c->id); return; }
+    if (!ok) { ml->Log(MOD, "the site of %s could not be prepared: %s", c->id.c_str(), why.c_str()); Tell(c->name + ": the site could not be prepared. mods/modloader.log says why"); failed.insert(c->id); return; }
     record.laid.insert(c->id);
     for (const economy::Table* t : l->second.All("machine")) { const auto at = t->Numbers("at"); const std::string item = t->Text("item"); if (at.size() != 2 || !fleet::Leave(site, item, at[0], at[1], (float)(t->Number("turned") * 0.0174532925))) ml->Log(MOD, "%s: no %s could be set down", c->id.c_str(), item.c_str()); }
 }
@@ -286,12 +291,12 @@ static void JobPay(economy::Cents came) {
     economy::Cents sum = 0; for (const auto& [key, pays] : just) sum += pays; const double part = sum > came ? (double)came / (double)sum : 1; bool twice = false;      // should the game pay less than its list says, so do we
     for (const auto& [key, pays] : just) twice |= !company.PayTask(record.world, key, std::llround((double)pays * part), map);
     just.clear(); if (came > sum + 1) company.Till(came - sum, "Job pay", map);       // what is left was no job we know
-    if (twice) ml->Toast("You were paid for this job before you went back to the older save. It is not paid twice");
+    if (twice) Tell("You were paid for this job before you went back to the older save. It is not paid twice");
     WriteSoon();                                                  // at once: the save will show it as done
 }
 static void Sold(economy::Cents came) {
     static ULONGLONG told = 0; economy::Cents sold = std::llround(record.sold); const economy::Cents paid = company.PaySold(record.world, &sold, came, map); record.sold = (double)sold;
-    if (paid < came && GetTickCount64() - told > 60000) { told = GetTickCount64(); ml->Toast("You sold this much before you went back to the older save. Sales pay again after that"); }
+    if (paid < came && GetTickCount64() - told > 60000) { told = GetTickCount64(); Tell("You sold this much before you went back to the older save. Sales pay again after that"); }
 }
 bool Create(const std::string& name, const std::string& home_map, Start start, std::string* why) {
     if (home.empty()) Root(""); if (home.empty()) { *why = "The player's folder is not known yet"; return false; }
@@ -356,8 +361,8 @@ void Tick(uintptr_t site) {
             if (const economy::Contract* c = company.Active(map); c && (!layouts.count(c->id) || record.laid.count(c->id))) for (const auto& [m, have] : metrics) company.Measure(map, m, have);
             if (ticks % 600 == 0) { Look(site); Market(); }
             static std::string told; if (const economy::Contract* c = company.Active(map); !c || !c->Ready()) told.clear(); else if (told != c->id) {      // once each time it gets there
-                told = c->id; char k[32] = ""; ml->KeyName(MOD, "company", k, sizeof k); ml->Toast((c->name + ": the work is done. Hand it over on BidBoard" + (*k ? std::string(", ") + k : "")).c_str()); }
-            for (const std::string& n : company.News()) { ml->Toast(n.c_str()); Changed(); }
+                told = c->id; char k[32] = ""; ml->KeyName(MOD, "company", k, sizeof k); Tell(c->name + ": the work is done. Hand it over on BidBoard" + (*k ? std::string(", ") + k : "")); }
+            for (const std::string& n : company.News()) Tell(n);
             if (ticks % 3600 == 0) Changed();                     // the hours, once a minute
         }
     }

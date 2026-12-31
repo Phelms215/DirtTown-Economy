@@ -31,6 +31,7 @@ bool Yaw(uintptr_t site, size_t machine, float* yaw);
 int Make(uintptr_t site, const char* item);                      // the player's own; its number, or -1
 bool Put(uintptr_t site, int machine, float x, float y, float z, float yaw);
 bool SendBack(uintptr_t site, int machine, char* why, int n);
+std::string Holds(uintptr_t site, int machine);                   // the name of what is mounted on it, "" for nothing
 int Vehicles(uintptr_t site);                                    // how many count towards the site's 20
 struct Listed { std::string name, title; int type; };              // type: 0x100 a vehicle, 0x101 an attachment or a thing, 0x102 a trailer, 0x103 a pipe
 std::vector<Listed> Catalog();                                   // all the game can make

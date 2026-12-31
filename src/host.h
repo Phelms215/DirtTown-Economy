@@ -53,6 +53,7 @@ economy::Cents Cost(const std::string& item);                     // the same in
 void Prepare(uintptr_t site);                                     // lays out what the contract under way brings to this map, once
 bool Write();                                                     // at once. False: it could not be written
 void Changed();                                                   // the company changed: its file is written soon
+void Tell(const std::string& text, const char* from = nullptr);     // shows it, and keeps it under Notifications
 bool Usable(std::string* why);                                    // false: the company's file could not be read, and is left alone
 // The other mods of ours, when they are there
 const PlannerApi* Planner(); const HandToolsApi* HandTools();

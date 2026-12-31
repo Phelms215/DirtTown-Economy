@@ -84,7 +84,8 @@ static const EconomyApi TABLE = { ECONOMY_API,
     fleet::Tag, Note, SetNote, fleet::Paid, Hauls,
     browser::Site, []() -> int { return screen::IsOpen(); }, [](const char* a) { screen::Open(T(a)); },
     Carries, Deliver, [](uint32_t o, double m3) { return std::isfinite(m3) ? loose::Tipped(o, m3) : 0; }, [](uint32_t o) { if (!fleet::GiveBack(o)) loose::GiveBack(o); },
-    [] { return host::Company().Founded() ? host::Slug().c_str() : ""; }
+    [] { return host::Company().Founded() ? host::Slug().c_str() : ""; },
+    [](const char* from, const char* text) -> int { if (!text || !*text) return 0; host::Tell(text, from); return host::Company().Founded() && host::Usable(nullptr); }
 };
 void Init(const MLApi* a, const char* mod) { ml = a; MOD = mod; }
 }

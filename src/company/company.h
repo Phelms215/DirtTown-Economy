@@ -142,6 +142,16 @@ public:
     bool Repay(const std::string& id, Cents amount);               // more than is owed is not taken
     std::vector<std::string> News();                               // what the player should hear about, once
 
+    // ---- notifications: every message is kept, the newest last, until the player clears them
+    static constexpr size_t KEPT = 200;
+    struct Message { std::string text, map, from; double hour = 0; bool read = false; };      // from: the mod that sent it, "" for Economy
+    bool Tell(const std::string& text, const std::string& map, const std::string& from = "");      // false: it said the same less than an hour of work ago
+    bool Told(const std::string& text, const std::string& map) const;
+    const std::vector<Message>& Messages() const { return messages; }
+    int Unread() const;
+    void ReadAll();
+    void ClearMessages();
+
     // ---- the headquarters
     static constexpr int BASE_JOBS = 2;
     const std::vector<Area>& Areas() const { return areas; }
@@ -187,7 +197,7 @@ private:
     Paid& In(const std::string& world);
     std::vector<Paid> paid; std::vector<std::string> mods; std::set<std::string> counted; bool heard = false;
     std::vector<Bank> banks; std::vector<Account> accounts; uint64_t tenders = 0;
-    std::vector<Loan> loans; std::vector<Area> areas; std::vector<std::string> news;
+    std::vector<Loan> loans; std::vector<Area> areas; std::vector<std::string> news; std::vector<Message> messages;
     Cents money = 0;
     std::vector<Entry> ledger; std::set<std::string> ids;
     std::vector<Asset> fleet; std::vector<Contract> contracts;

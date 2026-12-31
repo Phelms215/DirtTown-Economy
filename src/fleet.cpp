@@ -87,8 +87,8 @@ static void LayBeds(uintptr_t site, const Here& h, const Data& from) {
         Bed bed; std::vector<std::string> lost; std::string why; bool ok = false; int n = 0;
         if (!economy::Read(*t, [&](const std::string& s) { return game::Material(site, s.c_str()); }, plain, &bed, &lost, &why)) { ml->Log(MOD, "a load could not be read: %s", why.c_str()); continue; }
         for (size_t b = 0; b < game::Beds(site) && !ok; b++) if (game::BedOwner(site, b) == h.m) { if (n++ == (int)t->Number("n")) ok = game::LayBed(site, b, bed); }
-        if (!lost.empty()) ml->Toast(("There is no " + lost[0] + " on this map: it came back as " + game::MaterialName(site, plain)).c_str());
-        if (!ok) { ml->Toast("The load could not be put back in its bed"); ml->Log(MOD, "a load of %.2f m3 of %s could not be laid", t->Number("m3"), h.item.c_str()); }
+        if (!lost.empty()) host::Tell("There is no " + lost[0] + " on this map: it came back as " + game::MaterialName(site, plain));
+        if (!ok) { host::Tell("The load could not be put back in its bed"); ml->Log(MOD, "a load of %.2f m3 of %s could not be laid", t->Number("m3"), h.item.c_str()); }
     }
 }
 static std::string Cargo(uintptr_t site, const Here& h, const economy::Tag& tag) {
@@ -126,6 +126,15 @@ static void Clear(const std::vector<Here>& here) {
 }
 struct Going { uintptr_t m; uint32_t tag; std::string what; };     // tag 0: it was never ours. what: said when it goes
 static std::string TooMuch(const std::string& item) { return NameOf(item) + ": the company cannot pay for that"; }
+static std::string Why(const std::string& name, const std::string& asset) {      // why it is to go
+    const Company& c = host::Company();
+    if (asset == AWAY) return name + " belongs to this map and was to go";
+    if (asset.rfind(TWICE, 0) == 0) return name + " was delivered twice, and the second one is to go";
+    if (asset.rfind(OLD, 0) == 0) return name + " is on another map by now, so this one is to go";
+    if (c.Did("sell:" + asset)) return "You sold the " + name;
+    if (c.Did("rent:" + asset)) return "The hire of the " + name + " is over";
+    return "The " + name + " is not yours any more";
+}
 static void TakeAway(uintptr_t site, const std::vector<Going>& all) {
     char why[128]; int n = 0;
     for (const Going& g : all) {
@@ -133,13 +142,15 @@ static void TakeAway(uintptr_t site, const std::vector<Going>& all) {
         Here h{ 0, -1, "", {} }; for (const Here& k : Standing(site)) if (k.m == g.m) h = k; if (!h.m) continue; n++;      // the numbers of the others move when one goes
         const economy::Tag* t = g.tag ? host::Record().Get(g.tag) : nullptr; const std::string asset = t ? t->asset : ""; if (g.tag) Loads(site, h, nullptr);
         int now = -1; for (const Here& k : Standing(site)) if (k.m == g.m) now = k.i;
-        if (now >= 0 && game::SendBack(site, now, why, sizeof why)) { if (!g.what.empty()) ml->Toast(g.what.c_str()); if (g.tag) { host::Record().Remove(g.tag); later.erase(g.tag); } known.erase(g.m); continue; }
-        if (!g.tag) { if (!g.what.empty()) ml->Toast(g.what.c_str()); continue; }
+        if (now >= 0 && game::SendBack(site, now, why, sizeof why)) { if (!g.what.empty()) host::Tell(g.what); if (g.tag) { host::Record().Remove(g.tag); later.erase(g.tag); } known.erase(g.m); continue; }
+        if (!g.tag) { if (!g.what.empty()) host::Tell(g.what); continue; }
         later[g.tag] = ticks + 600; if (!told.insert(g.tag).second) continue;
         const std::string name = NameOf(h.item), reason = *why ? why : "the game will not let it go";
-        ml->Toast((name + (asset == AWAY ? " belongs to this map and was to go" : asset.rfind(TWICE, 0) == 0 ? " was delivered twice, and the second one is to go" : asset.rfind(OLD, 0) == 0 ? " is on another map by now, so this one is to go" : " is not yours any more")
-            + ", but it is still held. Take off what it is chained or hooked to, or what it carries. Then it goes by itself").c_str());
-        ml->Log(MOD, "the game would not take away %s at %.0f %.0f: %s", h.item.c_str(), h.at[0], h.at[2], reason.c_str());
+        // Said once for good, not each time the map opens: after that it can be read under Notifications
+        const std::string holds = game::Holds(site, now);
+        const std::string text = Why(name, asset) + ", but the game will not take it off this map yet: " + (holds.empty() ? reason : "it still holds the " + NameOf(holds)) + ". Once it is free it goes by itself.";
+        if (!host::Company().Told(text, host::Map())) host::Tell(text);
+        ml->Log(MOD, "the game would not take away %s at %.0f %.0f: %s. It holds: %s", h.item.c_str(), h.at[0], h.at[2], reason.c_str(), holds.empty() ? "nothing we know" : holds.c_str());
     }
 }
 static bool Parks(const catalog::Item& i) { return i.sort == catalog::Sort::vehicle || i.sort == catalog::Sort::trailer; }
@@ -173,7 +184,7 @@ static void See(uintptr_t site) {
     c.See(host::Map(), &seen, prices);
     for (size_t k = 0; k < seen.size(); k++) if (seen[k].id.empty()) going.push_back({ here[of[k]].m, 0, TooMuch(seen[k].item) }); else { economy::Tag* t = TagOf(here[of[k]].m); t->asset = seen[k].id; t->paid = true; }
     if (!going.empty()) TakeAway(site, going);
-    if (c.Money() < had) ml->Toast(("Bought for " + Dollars(had - c.Money())).c_str());
+    if (c.Money() < had) host::Tell("Bought for " + Dollars(had - c.Money()));
     if (c.Money() != had || c.Fleet() != before) host::Changed();      // nothing else of the company changes in here
 }
 void Saved() {                                                    // only now has it truly arrived: before, a map left without saving would lose it
@@ -234,7 +245,7 @@ static uintptr_t SetDown(uintptr_t site, const double me[3], const Coming& next,
     Company& c = host::Company(); const Asset* a = c.Find(next.asset); Asset piece; if (!a) { if (next.item.empty()) return 0; piece.item = next.item; piece.name = NameOf(next.item); a = &piece; }
     const catalog::Item* it = catalog::Find(a->item); const Cents fee = !it ? 0 : a == &piece ? host::Cost(it->id) : next.depot && !host::AtHome() ? catalog::Freight(*it) : 0;
     if (a != &piece && Stands(a->id)) return 0;                     // it is here already: asked for twice
-    auto no = [&](const std::string& w) { if (spot) { if (told_why) *told_why = w; return; } if (a != &piece) failed.insert(a->id); ml->Toast((a->name + ": " + w).c_str()); ml->Log(MOD, "%s did not come: %s", a->item.c_str(), w.c_str()); };
+    auto no = [&](const std::string& w) { if (spot) { if (told_why) *told_why = w; return; } if (a != &piece) failed.insert(a->id); host::Tell(a->name + ": " + w); ml->Log(MOD, "%s did not come: %s", a->item.c_str(), w.c_str()); };
     if (fee > c.Money()) { no("the company cannot pay " + Dollars(fee)); return 0; }
     if (it && Parks(*it) && game::Vehicles(site) >= MOST) { no("the site is full, with " + std::to_string(MOST) + " vehicles"); return 0; }
     const size_t had = game::Machines(site);
@@ -260,14 +271,14 @@ static uintptr_t SetDown(uintptr_t site, const double me[3], const Coming& next,
     ml->Log(MOD, "%s set down at %.2f %.2f %.2f turned %.0f, from %.2f %.2f, %d trees looked at, %.0f m free ahead", a->item.c_str(), at[0], at[1], at[2], yaw * 57.29578, from[0], from[2], (int)trees.size(), way_out);
     if (fee) { c.Charge((a == &piece ? "Bought " : "Delivery of ") + a->name, fee, host::Map()); host::Changed(); }
     const std::string place = " is here, " + (ahead ? puller ? "in front of the machine it was on" : "straight ahead of your machine" : Whereabouts(site, me, at));
-    if (a == &piece) { ml->Toast((a->name + place).c_str()); return m; }
+    if (a == &piece) { host::Tell(a->name + place); return m; }
     unload = {}; std::string bad;
     if (!a->cargo.empty()) {
         if (!Parse(a->cargo, &unload.cargo, &bad)) ml->Log(MOD, "cargo of %s: %s", a->id.c_str(), bad.c_str());
         if (const Table* n = unload.cargo.One("notes")) for (const auto& [k, v] : n->keys) t->notes[k] = n->Text(k);
         unload.machine = m; unload.when = ticks + 90;             // it has to stand before its load is put on it
     }
-    ml->Toast((a->name + place).c_str()); if (next.depot && c.Place(next.asset, host::Map())) host::Changed();      // in the books at once, or it could be asked for again
+    host::Tell(a->name + place); if (next.depot && c.Place(next.asset, host::Map())) host::Changed();      // in the books at once, or it could be asked for again
     return m;
 }
 static void Drive(uintptr_t site);
@@ -289,10 +300,10 @@ static void Unload(uintptr_t site) {
     for (const Table* t : unload.cargo.All("barrow")) {
         Spot(t, at); HandLoad l{}; snprintf(l.material, sizeof l.material, "%s", t->Text("material").c_str()); l.m3 = t->Number("m3"); l.age = t->Number("age"); l.set = (int)t->Number("set");
         const HandToolsApi* hand = host::HandTools(); const float yaw = (float)t->Number("yaw") + f.yaw; if (!hand) { lost++; continue; }
-        if (!hand->AddBarrow(site, at, yaw, &l)) { if (hand->AddBarrow(site, at, yaw, nullptr)) ml->Toast(("There is no " + t->Text("material") + " on this map: the wheelbarrow came empty").c_str()); else lost++; }
+        if (!hand->AddBarrow(site, at, yaw, &l)) { if (hand->AddBarrow(site, at, yaw, nullptr)) host::Tell("There is no " + t->Text("material") + " on this map: the wheelbarrow came empty"); else lost++; }
     }
     api::Put(site, TruckOf(*h, f), unload.cargo);
-    if (lost) { ml->Toast((std::to_string(lost) + (lost == 1 ? " thing" : " things") + " of the load could not be put back").c_str()); ml->Log(MOD, "%d things of the load of %s could not be put back", lost, h->item.c_str()); }
+    if (lost) { host::Tell(std::to_string(lost) + (lost == 1 ? " thing" : " things") + " of the load could not be put back"); ml->Log(MOD, "%d things of the load of %s could not be put back", lost, h->item.c_str()); }
     unload = {};
 }
 // Another mod may bring it by truck. What a contract's trip brings along comes as always
@@ -426,9 +437,9 @@ static void Drive(uintptr_t site) {                               // one after t
     while (!convoy.left.empty()) {
         const std::string id = convoy.left.front(); const Asset* a = host::Company().Find(id); if (!a || !Stands(id)) { convoy.left.erase(convoy.left.begin()); continue; }      // it went along with the one it was hitched to
         const std::string name = a->name; if (Send(site, id, convoy.to, &why)) { host::Changed(); convoy.went++; convoy.left.erase(convoy.left.begin()); return; }
-        ml->Toast((name + " stays here: " + why + (convoy.leave ? ". Nobody leaves yet" : "")).c_str()); ml->Log(MOD, "%s could not be packed: %s", id.c_str(), why.c_str()); convoy = {}; return;
+        host::Tell(name + " stays here: " + why + (convoy.leave ? ". Nobody leaves yet" : "")); ml->Log(MOD, "%s could not be packed: %s", id.c_str(), why.c_str()); convoy = {}; return;
     }
-    const bool leave = convoy.leave; const std::string to = convoy.to; convoy = {}; if (!leave) { ml->Toast(("Sent to " + host::MapName(to)).c_str()); return; }
+    const bool leave = convoy.leave; const std::string to = convoy.to; convoy = {}; if (!leave) { host::Tell("Sent to " + host::MapName(to)); return; }
     if (!host::Write()) { ml->Toast("The company could not be saved, so nobody leaves yet"); return; }
     host::Next(to); game::Leave(site);
 }

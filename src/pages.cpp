@@ -209,9 +209,24 @@ static void Books(const Where&) {
     const auto& l = host::Company().Ledger();
     for (size_t i = l.size(); i-- > 0;) Row(l[i].why + (l[i].map.empty() ? "" : ", " + host::MapName(l[i].map)), (l[i].amount > 0 ? "+" : "") + Dollars(l[i].amount), l[i].amount < 0 ? paper::kRed : paper::kInk);
 }
+static void Messages() {
+    static std::set<size_t> fresh; static double seen = -10; Company& c = host::Company(); const auto& all = c.Messages();
+    if (ImGui::GetTime() - seen > 1) fresh.clear();               // what was new when the page was opened stays marked while it is open
+    seen = ImGui::GetTime(); if (fresh.empty() || c.Unread()) for (size_t i = 0; i < all.size(); i++) if (!all[i].read) fresh.insert(i);
+    if (c.Unread()) { c.ReadAll(); host::Changed(); }
+    if (all.empty()) { Note("Nothing yet. What the company tells you while you work is kept here."); return; }
+    for (size_t i = all.size(); i-- > 0;) {
+        const auto& m = all[i]; ImGui::PushID((int)i);
+        Note((fresh.count(i) ? "New.  " : "") + m.text, fresh.count(i) ? paper::kInk : ui::look.muted);
+        const double in_day = std::fmod(m.hour, DAY);
+        Row(std::string(m.from.empty() ? "" : m.from + ", ") + "day " + Count(std::floor(m.hour / DAY) + 1) + ", after " + Hours(in_day) + " of work", m.map.empty() ? "" : host::MapName(m.map), paper::kInk);
+        ui::Gap(); ImGui::PopID();
+    }
+    if (ui::Sure("clear", "Clear the list", "Sure? Clear it")) { c.ClearMessages(); fresh.clear(); host::Changed(); }
+}
 // ---- the office: the company's own site
-const std::vector<std::pair<std::string, std::string>>& Office(bool start) { static const std::vector<std::pair<std::string, std::string>> A = { { "", "Overview" }, { "maps", "Maps" }, { "fleet", "Fleet" }, { "hq", "Headquarters" }, { "books", "Books" }, { "help", "Help" } }, B = { A[0], A[2], A[3], A[4], A[5] }; return start ? A : B; }
+const std::vector<std::pair<std::string, std::string>>& Office(bool start) { static const std::vector<std::pair<std::string, std::string>> A = { { "", "Overview" }, { "maps", "Maps" }, { "fleet", "Fleet" }, { "hq", "Headquarters" }, { "books", "Books" }, { "messages", "Notifications" }, { "help", "Help" } }, B = { A[0], A[2], A[3], A[4], A[5], A[6] }; return start ? A : B; }
 void Office(const Where& w, const std::string& path) {
-    if (path == "maps" && w.rows) Maps(w); else if (path == "fleet") Fleet(w); else if (path == "pack" && !pack.to.empty() && !(w.site && pack.to == host::Map())) Packing(w); else if (path == "hq") Headquarters(w); else if (path == "books") Books(w); else if (path == "help") help::Page(); else Overview(w);
+    if (path == "maps" && w.rows) Maps(w); else if (path == "fleet") Fleet(w); else if (path == "pack" && !pack.to.empty() && !(w.site && pack.to == host::Map())) Packing(w); else if (path == "hq") Headquarters(w); else if (path == "books") Books(w); else if (path == "messages") Messages(); else if (path == "help") help::Page(); else Overview(w);
 }
 }

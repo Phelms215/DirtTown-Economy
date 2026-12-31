@@ -66,7 +66,7 @@ void Tick(uintptr_t site, const double me[3]) {
     if (!key) return; if (!no.empty()) { ml->Toast(no.c_str()); return; }
     const Cents bill = Bill(site); if (!c.Goods(what.title + ", " + ui::Count(much) + " m3", bill, host::Map())) { ml->Toast("The company cannot pay for that"); return; }
     host::Changed(); Record& rec = host::Record(); if (live.size() != rec.pours.size()) live.assign(rec.pours.size(), {}); { Ground land(site); rec.pours.push_back({ what.id, flag[0], flag[1], much, 0, Lying(land, flag[0], flag[1], game::Material(site, what.id.c_str()), HeapReach(much)) }); } live.push_back({}); placing = false;
-    ml->Toast((ui::Count(much) + " m3 of " + what.title + " is on its way, " + Dollars(bill)).c_str()); { const int m = game::Material(site, what.id.c_str()); ml->Log(MOD, "%.0f m3 of %s ordered to %.1f %.1f. It weighs %.0f kg a m3, and the game buys it for %.2f", much, what.id.c_str(), flag[0], flag[1], game::Weight(site, m), game::Worth(site, m)); }
+    host::Tell(ui::Count(much) + " m3 of " + what.title + " is on its way, " + Dollars(bill)); { const int m = game::Material(site, what.id.c_str()); ml->Log(MOD, "%.0f m3 of %s ordered to %.1f %.1f. It weighs %.0f kg a m3, and the game buys it for %.2f", much, what.id.c_str(), flag[0], flag[1], game::Weight(site, m), game::Worth(site, m)); }
 }
 
 void Run(uintptr_t site, const double me[3]) {
@@ -88,7 +88,7 @@ void Run(uintptr_t site, const double me[3]) {
             else {
                 const auto boxes = Standing(site, p.x, p.z, r * 2 + 1); const double got = Tip(land, p.x, p.z, material, p.there, by, [&](double x, double z) { for (const Box& b : boxes) if (Away(b, x, z) < .3) return true; return false; });
                 if (got <= 0 && !l.stuck) { l.stuck = true; ml->Toast("Nothing can be tipped at the flag: clear the spot"); } if (got > 0) l.stuck = false;
-                p.there = got > by * .999 && p.m3 - p.there - got < 1e-4 ? p.m3 : p.there + got; if (p.there >= p.m3) ml->Toast((ui::Count(p.m3) + " m3 of " + p.material + " delivered").c_str());
+                p.there = got > by * .999 && p.m3 - p.there - got < 1e-4 ? p.m3 : p.there + got; if (p.there >= p.m3) host::Tell(ui::Count(p.m3) + " m3 of " + p.material + " delivered");
             }
         }
     }
@@ -96,7 +96,7 @@ void Run(uintptr_t site, const double me[3]) {
 }
 
 double Tipped(uint32_t order, double m3) {
-    auto& all = host::Record().pours; for (size_t i = 0; order && i < live.size() && i < all.size(); i++) if (live[i].order == order) { Pour& p = all[i]; p.there = std::min(p.m3, p.there + std::max(0., m3)); if (p.m3 - p.there < .05) { p.there = p.m3; live[i].order = 0; ml->Toast((ui::Count(p.m3) + " m3 of " + p.material + " delivered").c_str()); } return p.m3 - p.there; }
+    auto& all = host::Record().pours; for (size_t i = 0; order && i < live.size() && i < all.size(); i++) if (live[i].order == order) { Pour& p = all[i]; p.there = std::min(p.m3, p.there + std::max(0., m3)); if (p.m3 - p.there < .05) { p.there = p.m3; live[i].order = 0; host::Tell(ui::Count(p.m3) + " m3 of " + p.material + " delivered"); } return p.m3 - p.there; }
     return 0;
 }
 void GiveBack(uint32_t order) { for (Live& l : live) if (order && l.order == order) { l.order = 0; l.clock = 0; } }

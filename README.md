@@ -6,7 +6,7 @@ them by the hour, borrow from three banks, bid for work, and send a loaded truck
 
 ## Install
 1. Install the Dirt Town Mod Loader 4.0 or newer, by veilednet.
-2. Put `Economy-0.3.0.zip` in the game's `mods` folder as it is, or unpack it there. It needs no other mod.
+2. Put `Economy-0.3.1.zip` in the game's `mods` folder as it is, or unpack it there. It needs no other mod.
 3. Start the game. The start screen shows your companies. **Play without a company** brings back the game's own list of maps.
 
 For single player: in multiplayer it does nothing. It does not run together with the old Infrastructure Core: take that one out first.
@@ -64,5 +64,5 @@ DIRT_TOWN="/mnt/c/.../Dirt Town" ./build.sh install
 `src/company` knows nothing of the game and is what the tests try. `src/game` is the only part that does: all addresses are in `build.h`, each with the
 bytes that must be there. If one does not match, Economy stays off.
 
-## Licence
+## License
 MIT, see [LICENSE](LICENSE). What it is built with: [THIRD_PARTY.md](THIRD_PARTY.md).

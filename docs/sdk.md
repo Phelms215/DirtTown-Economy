@@ -28,6 +28,8 @@ my_digger = "Small digger"
 my_digger = "A digger of 3 t for narrow trenches."
 [needs]               # what else it takes to use it. It is shown after "You also need:"
 my_digger = "a trailer to move it"
+[not_sold]            # in no shop, search or used lot. What stands on a map already stays
+my_old_digger = true
 [find]                # other words people type when they look for it
 my_digger = "excavator, trackhoe"
 ```
@@ -44,7 +46,7 @@ kind = "shop"                   # shop, used, rental, bank, bids, loose, finance
 sells = ["earth", "my_things"]  # shop, rental: its departments. Leave it out for everything
 bank = "my_bank"                # bank: whose site it is
 text = "..."                    # bank, page
-page = "#ffffff"                # colours: page, panel, ink, muted, accent, on_accent, head, on_head
+page = "#ffffff"                # colors: page, panel, ink, muted, accent, on_accent, head, on_head
 font = "plain"                  # plain, heavy or typed
 round = 4                       # how round its corners are, 0 to 16
 bookmark = false                # true: in the bookmark bar from the start, once: a player who takes it out does not get it back. Every site is listed on Diggle, a bank on Credit Quarry
@@ -205,6 +207,7 @@ const EconomyApi* eco = EconomyBind();      // from your first tick. Null: Econo
 | `Site(&site)`, `Go`, `IsOpen` | a page of your own in the browser |
 | `Carries`, `Deliver`, `Tipped`, `GiveBack` | since version 2: your mod brings what the company ordered, by truck |
 | `Company` | since version 2: a short name of the company being played, to keep your own files apart |
+| `Notify` | since version 3: shows a message and keeps it on the company's Notifications page |
 
 Loose pieces with 24 corners, which is how Hand Tools makes them, and what lies in beds and buckets travel by themselves. Use `Hauls` for what your
 mod keeps about a thing. Wheelbarrows travel with their load.

@@ -159,5 +159,11 @@ int main() {
         Check("it may turn round on the road", c.Pack("a", "home") && c.Find("a")->to == "home" && c.Left("a", "home"));      // home again: the one in that save is still the old one
         c.Pack("a", "job"); c.Arrive("a", nullptr); c.Depart("a", "home", "sand"); { Company q; q.Load(c.Save(), &y); q.Arrive("a", nullptr); Check("come home, it is the one there", !q.Left("a", "home")); } Check("and home with a load, the old one still to go", c.Left("a", "home") && c.Find("a")->cargo == "sand"); c.Forget("home"); Check("until that map is saved", !c.Left("a", "home") && !c.Left("k", "home"));
     }
+    {   // notifications
+        std::string y; Company c; c.Found("Told", "home", 100); Check("a message", c.Tell("One", "home") && c.Tell("Two", "job", "Staff") && c.Unread() == 2); Check("not twice in the same hour", !c.Tell("One", "home") && c.Told("One", "home") && !c.Told("One", "job"));
+        Company r; Check("messages read back", r.Load(c.Save(), &y) && r.Save() == c.Save() && r.Messages().size() == 2 && r.Messages()[1].from == "Staff" && r.Unread() == 2);
+        r.ReadAll(); Company q; Check("and that they were read", q.Load(r.Save(), &y) && q.Unread() == 0); c.Pass("home", 2); Check("later it is news again", c.Tell("One", "home") && c.Unread() == 3);
+        for (int i = 0; i < 300; i++) c.Tell("n" + std::to_string(i), "home"); Check("the oldest go", c.Messages().size() == Company::KEPT && c.Messages().back().text == "n299"); c.ClearMessages(); Check("cleared", c.Messages().empty() && !c.Told("One", "home"));
+    }
     return Done();
 }

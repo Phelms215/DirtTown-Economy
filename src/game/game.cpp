@@ -304,6 +304,7 @@ void TillBack(uintptr_t site) {
     __try { At<double>(site + B->account) = till.own; } __except (EXCEPTION_EXECUTE_HANDLER) {}
     till.site = 0;
 }
+static std::string FirstName(const uintptr_t* m, int n) { char t[96]; std::string all; for (int i = 0; i < n; i++) if (Name(m[i], t, sizeof t)) { ml->Log(mod, "on it: %s", t); if (all.empty()) all = t; } return all; }
 bool SendBack(uintptr_t site, int machine, char* why, int n) {
     if (n > 0) *why = 0;
     if (!B || machine < 0) return false;
@@ -314,6 +315,19 @@ bool SendBack(uintptr_t site, int machine, char* why, int n) {
         if (t.p != t.buf) Fn<void (*)(uintptr_t, uint64_t)>(B->free_sized)((uintptr_t)t.p, *(uint64_t*)t.buf + 1);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     return !Machine(site, machine);
+}
+
+static int OnIt(uintptr_t site, uintptr_t m, uintptr_t found[16]) {
+    int n = 0;
+    __try {
+        const uint64_t count = At<uint64_t>(site + B->mounted + 8); const uintptr_t list = At<uintptr_t>(site + B->mounted);
+        for (uint64_t i = 0; list && i < count && i < 4096 && n < 16; i++) if (const uintptr_t p = At<uintptr_t>(list + i * 8); p && p != m && At<uintptr_t>(p + B->holder) == m) found[n++] = p;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return n;
+}
+std::string Holds(uintptr_t site, int machine) {
+    const uintptr_t m = machine < 0 ? 0 : Machine(site, (size_t)machine); uintptr_t found[16];
+    return m ? FirstName(found, OnIt(site, m, found)) : "";
 }
 
 bool Yaw(uintptr_t site, size_t i, float* yaw) {

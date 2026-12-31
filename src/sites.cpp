@@ -22,7 +22,7 @@ static ImU32 Hex(const std::string& t, ImU32 other) { if (t.size() != 7 || t[0] 
 static const std::vector<const catalog::Item*>& Stock(const Site& s) {       // by department, then by name; made again when the catalog or the sites change
     static std::map<std::string, std::vector<const catalog::Item*>> all; static int was = -1; if (was != catalog::made) { all.clear(); was = catalog::made; }
     if (const auto k = all.find(s.address); k != all.end()) return k->second;
-    auto& list = all[s.address]; for (const auto& i : catalog::All()) if (host::Web().Sells(s, WareOf(i))) list.push_back(&i);
+    auto& list = all[s.address]; for (const auto& i : catalog::All()) if (i.sold && host::Web().Sells(s, WareOf(i))) list.push_back(&i);
     std::sort(list.begin(), list.end(), [](const auto* a, const auto* b) { const auto& cs = host::Web().categories; const Category *x = host::Web().Of(WareOf(*a)), *y = host::Web().Of(WareOf(*b)); const size_t i = x ? (size_t)(x - cs.data()) : 999, j = y ? (size_t)(y - cs.data()) : 999; return i != j ? i < j : _stricmp(a->title.c_str(), b->title.c_str()) < 0; }); return list;
 }
 bool Open(const Site& s) { return (s.kind != "shop" && s.kind != "rental") || !Stock(s).empty(); }
@@ -69,7 +69,7 @@ static void Shop(const Where& w, const Site& s, const std::string& path) {
     ImGui::EndChild(); Place(w, order);
 }
 static void UsedLot(const Where& w, const Site&) {
-    const economy::Company& c = host::Company(); std::vector<Ware> all; for (const auto& i : catalog::All()) all.push_back(WareOf(i)); const int day = (int)(c.hour / DAY); Order order;
+    const economy::Company& c = host::Company(); std::vector<Ware> all; for (const auto& i : catalog::All()) if (i.sold) all.push_back(WareOf(i)); const int day = (int)(c.hour / DAY); Order order;
     Note("Used machines cost less, but you pay for repairs for each hour they stand on a map you work on. Other machines come in every two days of work."); ui::Gap(2);
     if (ImGui::BeginChild("##lot")) for (const Used& u : host::Web().Yard(all, host::Slug(), day)) {
         const catalog::Item* i = catalog::Find(u.item); if (!i) continue; const bool sold = c.Did(u.id); const char* state = u.part > .72 ? "good order" : u.part > .6 ? "worn" : "well worn";
@@ -249,7 +249,7 @@ void Start(const Where& w, const std::string& search) {
     if (!search.empty()) {
         int n = Tiles("Sites", [&](const Site& s) { return ui::Has(s.title + " " + s.slogan + " " + s.address, search.c_str()); }), m = 0; auto Head = [&] { if (!m++) ui::Sub("Goods"); };
         for (const Site& s : host::Web().sites) if (s.kind == "loose") for (const Loose& l : host::Web().loose) if (ui::Has(l.title, search.c_str())) { Head(); if (ui::Ware(("##l" + l.id).c_str(), l.id, HeapOf(l), l.title, s.title, (w.site ? "" : "from ") + Dollars(std::llround(loose::Price(w.site, l) * 100)) + " /m3", "", false)) browser::Go(s.address); }
-        for (const auto& i : catalog::All()) if (m < 40 && ui::Has(i.title + ", " + i.find, search.c_str())) for (const Site& s : host::Web().sites) if (s.kind == "shop" && host::Web().Sells(s, WareOf(i))) { Head(); if (ui::Ware(("##i" + i.id).c_str(), i.id, (int)i.sort, i.title, s.title, Dollars(host::Cost(i.id)), "", false)) { browser::Go(s.address); snprintf(find, sizeof find, "%s", i.title.c_str()); } break; }
+        for (const auto& i : catalog::All()) if (i.sold && m < 40 && ui::Has(i.title + ", " + i.find, search.c_str())) for (const Site& s : host::Web().sites) if (s.kind == "shop" && host::Web().Sells(s, WareOf(i))) { Head(); if (ui::Ware(("##i" + i.id).c_str(), i.id, (int)i.sort, i.title, s.title, Dollars(host::Cost(i.id)), "", false)) { browser::Go(s.address); snprintf(find, sizeof find, "%s", i.title.c_str()); } break; }
         if (!n && !m) Note("Nothing found for \"" + search + "\"."); return;
     }
     Todo(w); ui::Gap(2); const auto Is = [](const Site& s, std::initializer_list<const char*> kinds) { return std::any_of(kinds.begin(), kinds.end(), [&](const char* q) { return s.kind == q; }); };

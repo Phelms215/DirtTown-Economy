@@ -10,7 +10,7 @@ static Text Str(const char* s) { return Text{ s, strlen(s), {} }; }
 static const MLApi* ml;
 static const char* mod;
 static const GameBuild* B;
-static void (*orig_frame)(uintptr_t);
+static void* orig_frame;
 static uintptr_t Store(uintptr_t, uintptr_t, uintptr_t, uint8_t);
 static uintptr_t (*orig_store)(uintptr_t, uintptr_t, uintptr_t, uint8_t);
 static double AccountRead(uintptr_t, uintptr_t, uintptr_t, uintptr_t);
@@ -22,18 +22,20 @@ static uint8_t Pace(uintptr_t, uintptr_t);
 static uint8_t (*orig_pace)(uintptr_t, uintptr_t);
 static uintptr_t renderer = 0;
 static bool pictures_ready = false;
-static bool beds_ready = false, tasks_ready = false, cells_ready = false;
+static bool beds_ready = false, tasks_ready = false, cells_ready = false, out_ready = false;
 static bool pause_ready = false, paused = false, leave_ready = false, list_shown = true; static uintptr_t leave_site = 0;
 static void TaskRun0(uintptr_t), TaskRun1(uintptr_t); static void (*orig_run[2])(uintptr_t);
 using TrackerFn = float (*)(uintptr_t, uint8_t, uintptr_t, uintptr_t, uintptr_t, float, uintptr_t, uintptr_t, uintptr_t);
 static float Tracker(uintptr_t, uint8_t, uintptr_t, uintptr_t, uintptr_t, float, uintptr_t, uintptr_t, uintptr_t); static TrackerFn orig_tracker;
 template <class F> static F Fn(const Routine& r) { return reinterpret_cast<F>(ml->game + r.rva); }
 
-static void Frame(uintptr_t site) {
-    orig_frame(site);
+static void Areas(uintptr_t site) {
     __try { frame_cb(site); }
     __except (EXCEPTION_EXECUTE_HANDLER) { static bool said; if (!said) { said = true; ml->Log(mod, "drawing the areas failed"); } }
 }
+static void Frame(uintptr_t site) { ((void (*)(uintptr_t))orig_frame)(site); Areas(site); }
+static void* FrameGives(void* to, uintptr_t site) { void* r = ((void* (*)(void*, uintptr_t))orig_frame)(to, site); Areas(site); return r; }
+static uintptr_t In(uintptr_t site, uint32_t at) { return at ? At<uintptr_t>(site + at) : site; }      // the site, or what it points to there
 
 bool Init(const MLApi* api, const char* name, void (*on_frame)(uintptr_t)) {
     ml = api; mod = name; frame_cb = on_frame;
@@ -49,7 +51,7 @@ bool Init(const MLApi* api, const char* name, void (*on_frame)(uintptr_t)) {
     if (!ml->HookCall(mod, B->account_write[0].site, B->account_write[0].target, (void*)&AccountWrite0, (void**)&orig_write[0])
         || !ml->HookCall(mod, B->account_write[1].site, B->account_write[1].target, (void*)&AccountWrite1, (void**)&orig_write[1])
         || !ml->HookCall(mod, B->account_read.site, B->account_read.target, (void*)&AccountRead, (void**)&orig_read)
-        || !ml->HookCall(mod, B->frame.site, B->frame.target, (void*)&Frame, (void**)&orig_frame)
+        || !ml->HookCall(mod, B->frame.site, B->frame.target, B->frame_gives ? (void*)&FrameGives : (void*)&Frame, &orig_frame)
         || !ml->HookCall(mod, B->store_draw.site, B->store_draw.target, (void*)&Store, (void**)&orig_store)) { ml->Log(mod, "off: a call of the game could not be hooked"); B = nullptr; return false; }
     beds_ready = Matches(ml->game, B->bed_owner) && Matches(ml->game, B->bed_lay); if (!beds_ready) ml->Log(mod, "loose loads stay behind when a truck leaves");
     cells_ready = Matches(ml->game, B->cell) && Matches(ml->game, B->set_cell); if (!cells_ready) ml->Log(mod, "loose material cannot be delivered");
@@ -60,6 +62,7 @@ bool Init(const MLApi* api, const char* name, void (*on_frame)(uintptr_t)) {
         && ml->HookCall(mod, B->task_run[1].site, B->task_run[1].target, (void*)&TaskRun1, (void**)&orig_run[1]) && ml->HookCall(mod, B->tracker.site, B->tracker.target, (void*)&Tracker, (void**)&orig_tracker);
     if (!pause_ready) ml->Log(mod, "the map's own jobs go on beside a contract");
     leave_ready = pictures_ready && Matches(ml->game, B->leave); if (!leave_ready) ml->Log(mod, "it cannot leave a map by itself");
+    out_ready = Matches(ml->game, B->climb_out); if (!out_ready) ml->Log(mod, "the player has to get out of a machine by hand before it leaves the map");
     return true;
 }
 
@@ -77,7 +80,14 @@ static void Look(uintptr_t frame) {
 }
 static uint8_t Pace(uintptr_t r, uintptr_t window) { renderer = r; Look((uintptr_t)_AddressOfReturnAddress() + 8); return orig_pace(r, window); }
 bool CanLeave() { return leave_ready; }
-void Leave(uintptr_t site) { if (leave_ready) leave_site = site; }
+static uintptr_t left_site = 0;
+void Leave(uintptr_t site) { if (leave_ready) leave_site = left_site = site; }
+bool Going(uintptr_t site) { return site && left_site == site; }
+bool CanGetOut() { return out_ready; }
+bool GetOut(uintptr_t site) {                                     // looks by itself for a place to stand, and does nothing when nobody sits anywhere
+    if (!out_ready || !site) return false;
+    __try { Fn<void (*)(uintptr_t)>(B->climb_out)(site); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { out_ready = false; ml->Log(mod, "getting out of the machine failed: by hand from now on"); return false; }
+}
 
 // ---- the map's own jobs rest while there is a contract
 static void TaskRun0(uintptr_t site) { if (!paused) orig_run[0](site); }
@@ -105,9 +115,16 @@ static bool Read(uintptr_t at, char* out, int n) {
     memcpy(out, t.p, (size_t)t.n); out[t.n] = 0;
     return true;
 }
+static bool ReadName(uintptr_t at, char* out, int n) {
+    if (!B->plain_names) return Read(at, out, n);
+    const char* p = At<const char*>(at); const size_t k = p ? strnlen(p, (size_t)n) : 0; *out = 0;
+    if (!k || k >= (size_t)n) return false;
+    memcpy(out, p, k); out[k] = 0;
+    return true;
+}
 bool SiteFiles(uintptr_t site, char* file, char* save, char* name, int nf, int ns, int nn) {
     if (!B) return false;
-    __try { Read(site + B->site_name, name, nn); Read(site + B->site_save, save, ns); return Read(site + B->site_file, file, nf) && !strstr(file, "/data/ui/"); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __try { Read(site + B->site_name, name, nn); ReadName(site + B->site_save, save, ns); return ReadName(site + B->site_file, file, nf) && !strstr(file, "/data/ui/"); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 static int LoadBody(uintptr_t site, const char* path) {
     Text t = Str(path);
@@ -136,8 +153,8 @@ static_assert(sizeof(Range) == 0x2C);
 // The models sit two to a block in a std::deque.
 static uintptr_t ModelAt(uintptr_t site, int i) {
     const uintptr_t d = site + B->models, first = At<uintptr_t>(d + 8), cur = At<uintptr_t>(d);
-    const int64_t n = int64_t(cur - first) / 0xC0 + i;
-    return At<uintptr_t>(At<uintptr_t>(d + 0x18) + (n >> 1) * 8) + (n & 1) * 0xC0;
+    const int64_t n = int64_t(cur - first) / B->model_size + i;
+    return At<uintptr_t>(At<uintptr_t>(d + 0x18) + (n >> 1) * 8) + (n & 1) * B->model_size;
 }
 static void Append(uintptr_t site, const Item& it) {
     uintptr_t& list = At<uintptr_t>(site + B->items);
@@ -181,6 +198,9 @@ bool Look(uintptr_t site, float* heading, float* yaw, float* pitch) {
     if (!w || !ml->MachineName(w, name, sizeof name) || strncmp(name, "walker", 6)) return false;
     *heading = At<float>(w + B->heading); *yaw = At<float>(w + B->look_yaw); *pitch = At<float>(w + B->look_pitch);
     return true;
+}
+bool LookAt(uintptr_t site, float yaw) {
+    float h, y, p; if (!Look(site, &h, &y, &p)) return false; const uintptr_t w = ml->Controlled(site); At<float>(w + B->look_yaw) = std::remainder(-yaw - 3.14159265f, 6.28318531f); At<float>(w + B->look_pitch) = 0; return true;
 }
 float Ground(uintptr_t site, float x, float z) {                 // the game answers beyond the site's edge as well, but nothing stands there: it falls
     if (!B || !Inside(site, x, z)) return NAN; return Fn<float (*)(uintptr_t, float, float)>(B->ground)(site, x, z);
@@ -273,27 +293,34 @@ static double AccountRead(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d) { 
 }
 static void AccountWrite0(uintptr_t p, double had) { orig_write[0](p, till.site ? till.own : had); }
 static void AccountWrite1(uintptr_t p, double had) { orig_write[1](p, till.site ? till.own : had); }
+// In another's game the player's own money is kept aside and the balance is not his: neither is touched then, and if it was the company's that went aside, his own goes there
+static bool Aside(uintptr_t t) {
+    if (!B->aside || !At<uint8_t>(t + B->aside)) return false;
+    double& own = At<double>(t + B->own); if (till.site && own == till.shown) own = till.own;
+    till.site = 0; return true;
+}
 bool Till(uintptr_t site, int64_t cents, int64_t moved[TILL_KINDS]) {
     for (int k = 0; k < TILL_KINDS; k++) moved[k] = 0;
     if (!B) return false;
     __try {
-        double* a = &At<double>(site + B->account);
+        const uintptr_t t = In(site, B->till); if (!t || Aside(t)) return false;
+        double *a = &At<double>(t + B->balance), *sums = &At<double>(t + B->sums);
         const double now = *a, want = (double)cents / 100;
         if (!std::isfinite(now) || std::fabs(now) > 1e13) return false;
         if (till.site != site) {
-            till.site = site; till.own = now; memcpy(till.sums, a + 1, sizeof till.sums); *a = till.shown = want;
-            if (till.start && (uintptr_t)till.start > (uintptr_t)_AddressOfReturnAddress() && *till.start == till.read) *till.start = want - (a[1] + a[2] - a[3] - a[4]);     // so the list adds up. Only while that caller still runs
+            till.site = site; till.own = now; memcpy(till.sums, sums, sizeof till.sums); *a = till.shown = want;
+            if (till.start && (uintptr_t)till.start > (uintptr_t)_AddressOfReturnAddress() && *till.start == till.read) *till.start = want - (sums[0] + sums[1] - sums[2] - sums[3]);     // so the list adds up. Only while that caller still runs
             till.start = nullptr; return false;
         }
         const int64_t all = std::llround((now - till.shown) * 100);
         if (all) {
             int64_t rest = all;
-            for (int k = 0; k < 4; k++) { const int64_t part = std::llround((a[1 + k] - till.sums[k]) * 100) * (k < 2 ? 1 : -1); moved[k] = part; rest -= part; }
-            moved[TILL_SHOP] = rest; memcpy(till.sums, a + 1, sizeof till.sums);
+            for (int k = 0; k < 4; k++) { const int64_t part = std::llround((sums[k] - till.sums[k]) * 100) * (k < 2 ? 1 : -1); moved[k] = part; rest -= part; }
+            moved[TILL_SHOP] = rest; memcpy(till.sums, sums, sizeof till.sums);
             till.shown = now; return true;                        // the next call shows the company's money with this in it
         }
         if (std::fabs(want - till.shown) > .001) {
-            if (want > till.shown) { a[1] += want - till.shown; till.sums[0] = a[1]; }          // a contract paid: under jobs in the pause menu's list. What Economy spends is under shop
+            if (want > till.shown) { sums[0] += want - till.shown; till.sums[0] = sums[0]; }          // a contract paid: under jobs in the pause menu's list. What Economy spends is under shop
             *a = till.shown = want;
         }
         return false;
@@ -301,7 +328,7 @@ bool Till(uintptr_t site, int64_t cents, int64_t moved[TILL_KINDS]) {
 }
 void TillBack(uintptr_t site) {
     if (!B || !till.site || till.site != site) return;
-    __try { At<double>(site + B->account) = till.own; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    __try { if (const uintptr_t t = In(site, B->till); t && !Aside(t)) At<double>(t + B->balance) = till.own; } __except (EXCEPTION_EXECUTE_HANDLER) {}
     till.site = 0;
 }
 static std::string FirstName(const uintptr_t* m, int n) { char t[96]; std::string all; for (int i = 0; i < n; i++) if (Name(m[i], t, sizeof t)) { ml->Log(mod, "on it: %s", t); if (all.empty()) all = t; } return all; }
@@ -329,6 +356,8 @@ std::string Holds(uintptr_t site, int machine) {
     const uintptr_t m = machine < 0 ? 0 : Machine(site, (size_t)machine); uintptr_t found[16];
     return m ? FirstName(found, OnIt(site, m, found)) : "";
 }
+
+int Mounted(uintptr_t site, uintptr_t m, uintptr_t out[16]) { return B && m ? OnIt(site, m, out) : 0; }
 
 bool Yaw(uintptr_t site, size_t i, float* yaw) {
     // from the pose the game keeps per machine for drawing: its forward direction, after two positions
@@ -384,8 +413,8 @@ std::vector<Trunk> Trees(uintptr_t site, const double at[3], double within) {
     return v;
 }
 int Carried(uintptr_t site) {
-    if (!B) return -1;
-    const int body = At<int>(site + B->carried);
+    const uintptr_t arms = B ? In(site, B->arms) : 0; if (!arms) return -1;
+    const int body = At<int>(arms + B->carried);
     if (body == -1) return -1;
     for (size_t i = 0; i < Rocks(site); i++) if (At<int>(Rock(site, i)) == body) return (int)i;
     return -1;
@@ -466,6 +495,10 @@ bool Inside(uintptr_t site, float x, float z) {
     Grid g; uintptr_t at; __try { if (!ReadGrid(site, &g, &at)) return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return true; }
     const float ix = std::floor(x / g.cell) - (float)g.ox, iz = std::floor(z / g.cell) - (float)g.oz; return ix >= 0 && iz >= 0 && ix < (float)g.w && iz < (float)g.h;
 }
+bool Extents(uintptr_t site, double e[4]) {
+    Grid g; uintptr_t at; __try { if (!ReadGrid(site, &g, &at)) return false; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    e[0] = (double)g.ox * g.cell; e[1] = (double)g.oz * g.cell; e[2] = ((double)g.ox + g.w) * g.cell; e[3] = ((double)g.oz + g.h) * g.cell; return true;
+}
 float CellSize(uintptr_t site) { Grid g; uintptr_t at; if (!cells_ready) return 0; __try { return ReadGrid(site, &g, &at) ? g.cell : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
 static bool ReadCell(uintptr_t site, double x, double z, uint32_t* n, uint8_t raw[32]) {      // 32 bytes: a base height, the materials of its layers at +0xC, five bits each and three of a state of the game's own, their thicknesses at +0x10
     Grid g; uintptr_t at; if (!cells_ready || !ReadGrid(site, &g, &at)) return false; const double ix = std::floor(x / g.cell) - g.ox, iz = std::floor(z / g.cell) - g.oz; if (!(ix >= 0 && iz >= 0 && ix < g.w && iz < g.h)) return false;
@@ -498,6 +531,22 @@ static bool BedGrid(uintptr_t site, size_t bed, int* nx, int* nz, const uint8_t*
         return *nx > 0 && *nz > 0 && *nx <= 512 && *nz <= 512 && *cells && At<uint64_t>(b + 0x130) == (uint64_t)*nx * (uint64_t)*nz && d[0] > .001f && d[0] < 5 && d[1] > .001f && d[1] < 5 && *dusts <= 64;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
+bool StoneOf(uintptr_t site, size_t i, Rubble* out) {
+    if (!B) return false;
+    __try {
+        const uintptr_t r = Rock(site, i); if (!r || At<int>(r) == -1) return false; out->material = At<int>(r + 0x2C); out->m3 = At<double>(r + 0x20); for (int k = 0; k < 3; k++) out->half[k] = At<float>(r + 0x10 + 4 * k);
+        return out->material >= 0 && (uint64_t)out->material < At<uint64_t>(site + B->materials + 8) && out->m3 > 0 && out->m3 < 1000 && out->half[0] > 0 && out->half[1] > 0 && out->half[2] > 0 && out->half[0] + out->half[1] + out->half[2] < 100;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+// Where it is now: its three axes at 0x20, its middle in doubles at 0x60, half its size at 0x80
+bool InBed(uintptr_t site, size_t bed, const double at[3], float half) {
+    if (bed >= Beds(site)) return false;
+    __try {
+        const uintptr_t b = At<uintptr_t>(site + B->beds) + bed * BED; if (!At<uint8_t>(b)) return false; double own[3];
+        for (int i = 0; i < 3; i++) { own[i] = 0; for (int k = 0; k < 3; k++) own[i] += (at[k] - At<double>(b + 0x60 + 8 * k)) * At<float>(b + 0x20 + 0x10 * i + 4 * k); }
+        const float x = At<float>(b + 0x80), y = At<float>(b + 0x84), z = At<float>(b + 0x88); return std::fabs(own[0]) <= x && std::fabs(own[2]) <= z && own[1] >= -y && own[1] <= y + half;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 static bool Copy(void* to, const void* from, size_t n) { __try { memcpy(to, from, n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 bool ReadBed(uintptr_t site, size_t bed, economy::Bed* out) {
     const uint8_t* cells; const double* dust; size_t dusts; float d[2]; *out = {}; if (!BedGrid(site, bed, &out->nx, &out->nz, &cells, d, &dust, &dusts)) return false;
@@ -524,6 +573,9 @@ static float OfMaterial(uintptr_t site, int number, size_t at) {
 }
 double Weight(uintptr_t site, int number) { return std::max(OfMaterial(site, number, 0xBC), OfMaterial(site, number, 0xC0)); }      // packed, and as it is tipped
 double Worth(uintptr_t site, int number) { return Weight(site, number) / 1000 * OfMaterial(site, number, 0xC4); }      // its price is for a ton
+double Loose(uintptr_t site, int number) { return OfMaterial(site, number, 0xC0); }
+double TonPrice(uintptr_t site, int number) { return OfMaterial(site, number, 0xC4); }
+size_t Materials(uintptr_t site) { if (!B) return 0; __try { const uint64_t n = At<uint64_t>(site + B->materials + 8); return n <= 64 ? (size_t)n : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
 int Material(uintptr_t site, const char* name) {
     if (!B) return -1;
     __try {
@@ -533,17 +585,17 @@ int Material(uintptr_t site, const char* name) {
     return -1;
 }
 
-// ---- the map's own jobs. 0x00 what sort it is, 0x08 its name, 0x48 what the game writes on the bill when it is set, 0x1D4 what it pays
-constexpr size_t TASK = 0x1E0, DONE = 20;
+// ---- the map's own jobs. 0x00 what sort it is, 0x08 its name, 0x48 what the game writes on the bill when it is set
+constexpr size_t DONE = 20;
 size_t Tasks(uintptr_t site) {                                    // 0 while the two lists do not fit together, as when a map opens
     if (!B || !tasks_ready) return 0;
-    __try { const uint64_t n = At<uint64_t>(site + B->tasks + 8); return n < 4096 && n == At<uint64_t>(site + B->tasks_done + 8) ? (size_t)n : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    __try { const uint64_t n = At<uint64_t>(site + B->tasks + 8); return n < 4096 && n == At<uint64_t>(In(site, B->task_state) + B->tasks_done + 8) ? (size_t)n : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
-bool TaskDone(uintptr_t site, size_t i) { __try { return At<int>(At<uintptr_t>(site + B->tasks_done) + i * DONE) >= 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+bool TaskDone(uintptr_t site, size_t i) { __try { return At<int>(At<uintptr_t>(In(site, B->task_state) + B->tasks_done) + i * DONE) >= 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 static bool TaskAt(uintptr_t site, size_t i, int* kind, float* pays, char* out, size_t room) {
     __try {
-        const uintptr_t t = At<uintptr_t>(site + B->tasks) + i * TASK; const Text& name = At<Text>(t + 8); if (!name.p || name.n >= room) return false;
-        memcpy(out, name.p, (size_t)name.n); out[name.n] = 0; *kind = At<int>(t); *pays = At<float>(t + 0x1D4); return std::isfinite(*pays);
+        const uintptr_t t = At<uintptr_t>(site + B->tasks) + i * B->task_size; const Text& name = At<Text>(t + 8); if (!name.p || name.n >= room) return false;
+        memcpy(out, name.p, (size_t)name.n); out[name.n] = 0; *kind = At<int>(t); *pays = At<float>(t + B->task_pays); return std::isfinite(*pays);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 economy::Task TaskOf(uintptr_t site, size_t i) {

@@ -1,4 +1,6 @@
 #include "company.h"
+#include "keep.h"
+#include "supply.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -10,9 +12,9 @@ static constexpr double LIMIT = 9e15;                              // a double c
 static Cents Read(double d) { return std::isfinite(d) && std::fabs(d) < LIMIT ? (Cents)std::llround(d) : 0; }
 
 void Company::Found(const std::string& n, const std::string& h, Cents start) {
-    Company c; c.banks = std::move(banks); c.mods = std::move(mods); c.counted = std::move(counted); c.heard = heard; *this = std::move(c);
+    Company c; c.banks = std::move(banks); c.mods = std::move(mods); c.counted = std::move(counted); c.heard = heard; c.market.key = market.key; *this = std::move(c);
     name = n; home = h;
-    Take("start", start, "Starting money");
+    Take("start", start, "Starting money"); estate.Give(home, hour, &ids);
 }
 void Company::Book(const std::string& id, Cents amount, const std::string& why, const std::string& map) {
     ids.insert(id); money += amount;
@@ -32,8 +34,9 @@ Asset* Company::Get(const std::string& id) { for (Asset& a : fleet) if (a.id == 
 const Asset* Company::Find(const std::string& id) const { for (const Asset& a : fleet) if (a.id == id) return &a; return nullptr; }
 Contract* Company::Job(const std::string& id) { for (Contract& c : contracts) if (c.id == id) return &c; return nullptr; }
 
+bool Company::Held(const std::string& id) const { for (const Section& s : odd.sections) if (s.name == "machine" && !id.empty() && s.table.Text("id") == id) return true; return false; }
 std::string Company::NewId(const std::string& item) const {
-    int k = 1; std::string id; do id = item + ":" + std::to_string(k++); while (Did("buy:" + id) || Did("rent:" + id) || Find(id)); return id;
+    int k = 1; std::string id; do id = item + ":" + std::to_string(k++); while (Did("buy:" + id) || Did("rent:" + id) || Find(id) || Held(id)); return id;
 }
 bool Company::Buy(const std::string& id, const std::string& item, const std::string& n, Cents price, bool parks, Cents upkeep) {
     if (Find(id) || Did("buy:" + id) || !Spend("buy:" + id, price, "Bought " + n)) return false;
@@ -95,7 +98,7 @@ bool Company::ToDepot(const std::string& id) {
 }
 
 const Contract* Company::Active(const std::string& map) const {
-    for (const Contract& c : contracts) if (c.map == map && c.stage == Stage::active) return &c;
+    for (const Contract& c : contracts) if (!c.Supply() && c.map == map && c.stage == Stage::active) return &c;
     return nullptr;
 }
 bool Company::Offer(const Contract& c) {
@@ -113,7 +116,7 @@ bool Company::Accept(const std::string& id, std::string* why) {
     if (!c || c->stage != Stage::offered) return no("This contract is not on offer");
     if (const std::string l = Lacks(*c); !l.empty()) return no(("It needs " + l).c_str());
     if (reputation < c->needs) return no("The client wants a higher reputation");
-    if (Active(c->map)) return no("You already have a contract on this map");
+    if (!c->Supply() && Active(c->map)) return no("You already have a contract on this map");
     if (Working() >= Jobs()) return no("That is more work than you can run at once: a bigger office helps");
     c->stage = Stage::active; for (Goal& g : c->goals) if (g.most) g.have = -1;
     Take("contract:" + id + ":advance", c->advance, "Advance for " + c->name, c->map);
@@ -126,7 +129,7 @@ Cents Contract::Off() const { return hours > 0 ? std::min(pays, (Cents)std::llro
 bool Company::Finish(const std::string& id, std::string* why) {
     Contract* c = Job(id);
     auto no = [&](const char* w) { if (why) *why = w; return false; };
-    if (!c || c->stage != Stage::active) return no("This contract is not under way");
+    if (!c || c->stage != Stage::active) return no("This contract is not under way"); if (c->Supply()) return no("It is done when the last load is there");
     if (!c->Ready()) return no("The work is not finished");
     const Cents off = c->Off();
     c->stage = Stage::done;
@@ -138,14 +141,14 @@ bool Company::Finish(const std::string& id, std::string* why) {
 bool Company::GiveUp(const std::string& id) {
     Contract* c = Job(id);
     if (!c || c->stage != Stage::active) return false;
-    c->stage = Stage::failed; reputation = std::max(0.0, reputation - c->reputation);
+    c->stage = Stage::failed; reputation = std::max(0.0, reputation - c->reputation); if (c->Supply()) return true;      // the loads they have are paid for
     Book("contract:" + id + ":failed", -c->advance, "Advance for " + c->name + " paid back", c->map);
     return true;
 }
 void Company::Pass(const std::string& map, double hours) {
     if (!(hours > 0) || hours > 24) return;
     const double was = hour; hour += hours; if (!map.empty()) maps.insert(map);
-    for (Contract& c : contracts) if (c.map == map && c.stage == Stage::active) c.worked += hours;
+    for (Contract& c : contracts) if ((c.map == map || c.Supply()) && c.stage == Stage::active) c.worked += hours;
     for (Asset& a : fleet) if (a.rate > 0 && a.where == Where::map && a.map == map) {
         a.hours += hours;
         if (a.hours >= 1) Bill(a, std::floor(a.hours));
@@ -162,11 +165,12 @@ static void PutContract(Table& t, const Contract& c) {
     t.Set("id", c.id).Set("name", c.name).Set("client", c.client).Set("map", c.map).Set("text", c.text).Set("advance", (double)c.advance).Set("pays", (double)c.pays)
         .Set("late", (double)c.late).Set("hours", c.hours).Set("reputation", c.reputation).Set("needs", c.needs).Set("stage", STAGE[(int)c.stage]).Set("worked", c.worked);
     if (!c.mods.empty()) t.Set("mods", Array(c.mods.begin(), c.mods.end()));
+    if (c.Supply()) t.Set("wants", c.wants).Set("each", (double)c.each).Set("got", (double)c.got).Set("cut", (double)c.cut).Set("closes", c.closes);
     if (c.budget) t.Set("budget", (double)c.budget).Set("bid", (double)c.bid).Set("closes", c.closes).Set("answer", c.answer).Set("weight", c.weight).Set("winner", c.winner);
 }
 std::string Company::Save() const {
     Data d;
-    d.top.Set("format", 1).Set("name", name).Set("home", home).Set("money", (double)money).Set("reputation", reputation).Set("hour", hour).Set("bills", (double)bills).Set("tenders", (double)tenders);
+    d.top.Set("format", format).Set("name", name).Set("home", home).Set("money", (double)money).Set("reputation", reputation).Set("hour", hour).Set("bills", (double)bills).Set("tenders", (double)tenders);
     std::set<std::string> shown; for (const Entry& e : ledger) shown.insert(e.id);
     Array old; for (const std::string& id : ids) if (!shown.count(id) && id.rfind("bill:", 0) != 0 && id.rfind("till:", 0) != 0) old.push_back(id);   // bills are numbered: none comes twice
     d.top.Set("done", old);
@@ -181,46 +185,48 @@ std::string Company::Save() const {
         for (const Goal& g : c.goals) d.Add("goal").Set("contract", c.id).Set("metric", g.metric).Set("text", g.text).Set("need", g.need).Set("have", g.have).Set("most", g.most).Set("fresh", g.fresh).Set("base", g.base);
         for (const Rival& r : c.rivals) d.Add("rival").Set("contract", c.id).Set("name", r.name).Set("price", (double)r.price).Set("reputation", r.reputation);
     }
-    for (const Paid& p : paid) d.Add("paid").Set("world", p.world).Set("sold", (double)p.sold).Set("jobs", Array(p.jobs.begin(), p.jobs.end()));
+    for (const Paid& p : paid) d.Add("paid").Set("world", p.world).Set("sold", (double)p.sold).Set("jobs", Array(p.jobs.begin(), p.jobs.end())); for (const Paid& p : paid) for (const auto& [good, n] : p.shipped) d.Add("shipped").Set("world", p.world).Set("good", good).Set("amount", n);
     for (const Message& m : messages) d.Add("message").Set("text", m.text).Set("map", m.map).Set("from", m.from).Set("hour", m.hour).Set("read", m.read);
     for (const Entry& e : ledger) d.Add("entry").Set("id", e.id).Set("amount", (double)e.amount).Set("why", e.why).Set("map", e.map).Set("hour", e.hour);
-    return Write(d);
+    market.Save(&d); estate.Save(&d); Merge(&d, strange); d.sections.insert(d.sections.end(), odd.sections.begin(), odd.sections.end()); return Write(d);
 }
 bool Company::Load(const std::string& text, std::string* why) {
     Data d; Company c;
     auto no = [&](const std::string& w) { if (why) *why = w; return false; };
     std::string bad;
     if (!Parse(text, &d, &bad)) return no(bad);
-    if (d.top.Number("format") != 1) return no("this company file is from a newer version");
+    c.format = d.top.Number("format"); if (!(c.format >= 1 && c.format < 1e6)) return no("it has no version"); if (!d.top.Find("name")) return no("it does not name the company");
+    const auto hold = [&](const char* list, const Table& t) { c.odd.sections.push_back({ list, true, t }); };
     c.name = d.top.Text("name"); c.home = d.top.Text("home"); c.money = Read(d.top.Number("money"));
     c.reputation = d.top.Number("reputation"); c.hour = d.top.Number("hour"); c.bills = (uint64_t)Read(d.top.Number("bills")); c.tenders = (uint64_t)Read(d.top.Number("tenders")); c.banks = banks; c.mods = mods; c.counted = counted; c.heard = heard;
     for (const std::string& id : d.top.Texts("done")) c.ids.insert(id);
     for (const std::string& m : d.top.Texts("maps")) c.maps.insert(m);
     for (const std::string& m : d.top.Texts("saves")) c.saves.insert(m); for (const std::string& m : d.top.Texts("clear")) c.clear.insert(m); for (const std::string& m : d.top.Texts("leave")) c.leave.insert(m);
-    for (const Table* t : d.All("loan")) { Loan l; l.id = t->Text("id"); l.first = Read(t->Number("first")); l.owed = Read(t->Number("owed")); l.payment = Read(t->Number("payment")); l.rate = t->Number("rate"); l.missed = (int)t->Number("missed"); l.bank = t->Text("bank"); if (l.id.empty() || l.owed < 0 || l.payment <= 0) return no("a loan in the company file makes no sense"); c.loans.push_back(l); }
-    for (const Table* t : d.All("account")) { Account a; a.bank = t->Text("bank"); a.balance = Read(t->Number("balance")); a.average = t->Number("average"); a.days = (int)t->Number("days"); if (a.bank.empty() || a.balance < 0 || c.AccountAt(a.bank)) return no("an account in the company file makes no sense: '" + a.bank + "'"); c.accounts.push_back(a); }
-    for (const Table* t : d.All("area")) { Area a; a.kind = t->Text("kind"); a.x = t->Number("x"); a.z = t->Number("z"); a.w = t->Number("w"); a.l = t->Number("l"); a.yaw = t->Number("yaw"); a.paid = Read(t->Number("paid")); if (a.kind == "garage") continue; if (AreaPrice(a.kind, 1) < 0) return no("an area in the company file makes no sense: '" + a.kind + "'"); c.areas.push_back(a); }
+    for (const Table* t : d.All("loan")) { Loan l; l.id = t->Text("id"); l.first = Read(t->Number("first")); l.owed = Read(t->Number("owed")); l.payment = Read(t->Number("payment")); l.rate = t->Number("rate"); l.missed = (int)t->Number("missed"); l.bank = t->Text("bank"); if (l.id.empty() || l.owed < 0 || l.payment <= 0) { hold("loan", *t); continue; } c.loans.push_back(l); }
+    for (const Table* t : d.All("account")) { Account a; a.bank = t->Text("bank"); a.balance = Read(t->Number("balance")); a.average = t->Number("average"); a.days = (int)t->Number("days"); if (a.bank.empty() || a.balance < 0 || c.AccountAt(a.bank)) { hold("account", *t); continue; } c.accounts.push_back(a); }
+    for (const Table* t : d.All("area")) { Area a; a.kind = t->Text("kind"); a.x = t->Number("x"); a.z = t->Number("z"); a.w = t->Number("w"); a.l = t->Number("l"); a.yaw = t->Number("yaw"); a.paid = Read(t->Number("paid")); if (a.kind == "garage") continue; if (AreaPrice(a.kind, 1) < 0) { hold("area", *t); continue; } c.areas.push_back(a); }
     for (const Table* t : d.All("machine")) {
         Asset a; const int w = Index(WHERE, t->Text("where"));
         a.id = t->Text("id"); a.item = t->Text("item"); a.name = t->Text("name"); a.hold = t->Flag("rented") ? Hold::rented : Hold::owned; a.map = t->Text("map"); a.to = t->Text("to");
         a.value = Read(t->Number("value")); a.rate = Read(t->Number("rate")); a.hours = t->Number("hours"); a.cargo = t->Text("cargo"); a.parks = t->Flag("parks", true); for (const std::string& m : t->Texts("old")) a.old.insert(m);
-        if (a.id.empty() || w < 0 || c.Find(a.id)) return no("a machine in the company file makes no sense: '" + a.id + "'");
+        if (a.id.empty() || w < 0 || c.Find(a.id)) { hold("machine", *t); continue; }
         a.where = (Where)w; c.fleet.push_back(a);
     }
     for (const Table* t : d.All("contract")) {
         Contract k; const int s = Index(STAGE, t->Text("stage"));
         k.id = t->Text("id"); k.name = t->Text("name"); k.client = t->Text("client"); k.map = t->Text("map"); k.text = t->Text("text"); k.advance = Read(t->Number("advance")); k.pays = Read(t->Number("pays"));
         k.late = Read(t->Number("late")); k.hours = t->Number("hours"); k.reputation = t->Number("reputation"); k.needs = t->Number("needs"); k.worked = t->Number("worked");
-        k.budget = Read(t->Number("budget")); k.bid = Read(t->Number("bid")); k.closes = t->Number("closes"); k.answer = t->Number("answer"); k.weight = t->Number("weight"); k.winner = t->Text("winner"); k.mods = t->Texts("mods");
-        if (k.id.empty() || s < 0 || c.Job(k.id)) return no("a contract in the company file makes no sense: '" + k.id + "'");
+        k.budget = Read(t->Number("budget")); k.bid = Read(t->Number("bid")); k.closes = t->Number("closes"); k.answer = t->Number("answer"); k.weight = t->Number("weight"); k.winner = t->Text("winner"); k.mods = t->Texts("mods"); k.wants = t->Text("wants"); k.each = Read(t->Number("each")); k.got = Read(t->Number("got")); k.cut = Read(t->Number("cut"));
+        if (k.id.empty() || s < 0 || c.Job(k.id)) { hold("contract", *t); continue; }
         k.stage = (Stage)s; c.contracts.push_back(k);
     }
-    for (const Table* t : d.All("goal")) if (Contract* k = c.Job(t->Text("contract"))) k->goals.push_back({ t->Text("metric"), t->Text("text"), t->Number("need"), t->Number("have"), t->Flag("most"), t->Flag("fresh"), t->Number("base", -1) });
-    for (const Table* t : d.All("rival")) if (Contract* k = c.Job(t->Text("contract"))) k->rivals.push_back({ t->Text("name"), Read(t->Number("price")), t->Number("reputation") });
+    for (const Table* t : d.All("goal")) if (Contract* k = c.Job(t->Text("contract"))) k->goals.push_back({ t->Text("metric"), t->Text("text"), t->Number("need"), t->Number("have"), t->Flag("most"), t->Flag("fresh"), t->Number("base", -1) }); else hold("goal", *t);
+    for (const Table* t : d.All("rival")) if (Contract* k = c.Job(t->Text("contract"))) k->rivals.push_back({ t->Text("name"), Read(t->Number("price")), t->Number("reputation") }); else hold("rival", *t);
     for (const Table* t : d.All("paid")) { Paid& p = c.In(t->Text("world")); p.sold = Read(t->Number("sold")); for (const std::string& j : t->Texts("jobs")) p.jobs.insert(j); }
+    for (const Table* t : d.All("shipped")) if (const double n = t->Number("amount"); n > 0) c.In(t->Text("world")).shipped[t->Text("good")] = n; c.market.key = market.key; c.market.Load(d); c.strange = Strangers(d);
     for (const Table* t : d.All("message")) if (!t->Text("text").empty()) c.messages.push_back({ t->Text("text"), t->Text("map"), t->Text("from"), t->Number("hour"), t->Flag("read") });
     for (const Table* t : d.All("entry")) { c.ledger.push_back({ t->Text("id"), t->Text("why"), t->Text("map"), Read(t->Number("amount")), t->Number("hour") }); c.ids.insert(t->Text("id")); }
-    *this = std::move(c);
+    c.estate.Load(d); c.estate.Mend(c.home, c.hour, &c.ids, c.ledger); *this = std::move(c);
     return true;
 }
 bool ReadContract(const Data& d, Contract* out, std::string* why) {
@@ -247,9 +253,9 @@ std::string Dollars(Cents c) {
     for (int i = (int)n.size() - 3; i > 0; i -= 3) n.insert((size_t)i, " ");
     return (c < 0 ? "-$" : "$") + n;
 }
-void Company::See(const std::string& map, std::vector<Seen>* machines, const std::map<std::string, Cents>& prices) {
+void Company::See(const std::string& map, std::vector<Seen>* machines, const std::map<std::string, Cents>& prices, const std::function<bool(const std::string&)>& missing) {
     std::set<std::string> here; for (const Seen& s : *machines) here.insert(s.id);
-    for (Asset& a : fleet) if (a.where == Where::map && a.map == map && !here.count(a.id)) ToDepot(a.id);        // sent back through the game
+    for (Asset& a : fleet) if (a.where == Where::map && a.map == map && !here.count(a.id) && !(missing && missing(a.item))) ToDepot(a.id);        // sent back through the game
     for (Seen& s : *machines) {
         if (s.id.empty()) {
             const auto waits = std::find_if(fleet.begin(), fleet.end(), [&](const Asset& a) { return a.where == Where::depot && a.item == s.item && !here.count(a.id); });
@@ -306,7 +312,7 @@ void Company::Here(std::vector<std::string> names, std::set<std::string> metrics
 std::string Company::Lacks(const Contract& c) const {
     std::string out; int n = 0; for (const std::string& m : c.mods) if (std::find(mods.begin(), mods.end(), Plain(m)) == mods.end()) { out += (n ? ", " : "") + m; n++; }
     if (n) return (n > 1 ? "the mods " : "the mod ") + out;
-    if (heard) for (const Goal& g : c.goals) if (!counted.count(g.metric)) return "a mod that can check this: " + g.text;
+    if (heard && !c.Supply()) for (const Goal& g : c.goals) if (!counted.count(g.metric)) return "a mod that can check this: " + g.text;
     return "";
 }
 bool Company::Goods(const std::string& n, Cents price, const std::string& map) {
@@ -476,7 +482,7 @@ void Company::Decide() {
             c.stage = Stage::offered; c.winner = name; c.pays = c.bid - c.bid / 5; c.advance = c.bid / 5; news.push_back("You won the bid: " + c.name + " for " + Dollars(c.bid));
         } else { c.stage = Stage::lost; c.winner = best ? best->name : ""; news.push_back(best ? best->name + " got " + c.name : "Your price for " + c.name + " was too high"); }
     }
-    std::erase_if(contracts, [&](const Contract& c) { return c.stage == Stage::tender && !c.bid && hour >= c.closes; });
+    std::erase_if(contracts, [&](const Contract& c) { return ((c.stage == Stage::tender && !c.bid) || (c.stage == Stage::offered && c.Supply() && c.closes > 0)) && hour >= c.closes; });
     int kept = 0; for (size_t i = contracts.size(); i-- > 0;) if (contracts[i].stage == Stage::lost && ++kept > 8) contracts.erase(contracts.begin() + (int64_t)i);
 }
 }

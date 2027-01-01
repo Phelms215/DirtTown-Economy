@@ -1,7 +1,7 @@
 name = "Economy"
-version = "0.3.1"
+version = "0.7.0"
 author = "Phelms215"
-description = "A company of your own: money, shops, banks, bids for work, machines to buy, hire and move from map to map. Other mods can add goods, shops and work."
+description = "A company of your own: money, shops, banks, bids for work, machines to buy, hire and move from map to map, and land to buy and sell. Other mods can add goods, shops and work."
 loader = "4.0"
 events = ["tick", "frame"]
 
@@ -24,7 +24,17 @@ help = "Shows and hides the key list at the right edge of the screen."
 [[setting]]
 name = "mark"
 default = "U"
-help = "Puts down the flag for loose material you ordered. While you mark an area of your headquarters: sets a corner where you stand."
+help = "Puts down the flag for loose material you ordered. While you mark an area of your headquarters: sets a corner where you stand. At the edge of the map: sells what is on your truck, or delivers it to a client."
+
+[[setting]]
+name = "stop at the edge of the map"
+default = "yes"
+help = "You cannot drive or walk over the edge of the map: you are stopped there, and the page with the other maps opens. Close it and you are turned around. no: the edge is open, and you can fall off."
+
+[[setting]]
+name = "ask at the edge of the map"
+default = "yes"
+help = "At the edge of the map a card asks whether you want to go on to another one. no: it does so only when there is something on your truck to sell."
 
 [[setting]]
 name = "write how long it takes into the log"

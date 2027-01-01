@@ -69,6 +69,30 @@ bool LoadSafely(const std::string& path, std::string* text, std::string* from) {
     for (const char* tail : { "", ".1", ".2", ".3" }) if (Whole(path + tail, text)) { if (from) *from = path + tail; return true; }
     return false;
 }
+static const char* const TAILS[] = { "", ".1", ".2", ".3" };
+static void Move(const std::string& from, const std::string& to) {      // with its copies
+    std::error_code e; if (!fs::exists(P(from), e)) return;
+    for (const char* t : TAILS) { fs::remove(P(to + t), e); fs::rename(P(from + t), P(to + t), e); }
+}
+void Remove(const std::string& path) { std::error_code e; for (const char* t : TAILS) fs::remove(P(path + t), e); }
+void Aside(const std::string& path) { Move(path, path + ".broken"); }
+bool Keep(const std::string& own, const std::string& left, const std::string& text, std::string* why) {
+    const std::string spare = own + ".spare"; std::string no;
+    if (SaveSafely(own, text, why)) { Remove(spare); if (!left.empty()) Remove(left); return true; }
+    if (left.empty()) SaveSafely(spare, text, &no); else if (SaveSafely(spare, text, &no)) Remove(left); else Move(left, spare);
+    return false;
+}
+static const char* const BEFORE[] = { "", ".before1", ".before2", ".before3", ".before4", ".before5" };
+void SetBack(const std::string& path) {
+    Remove(path + BEFORE[5]); for (size_t i = 5; i; i--) Move(path + BEFORE[i - 1], path + BEFORE[i]);
+}
+std::string Latest(const std::string& own, const std::string& fresh, const std::string& save) {
+    const auto time = [](const std::string& f, fs::file_time_type* t) { std::error_code e; *t = fs::last_write_time(P(f), e); return !e; };
+    fs::file_time_type best{}, t{}, saved{}; std::string is = own; bool any = time(own, &best);
+    if (const std::string s = own + ".spare"; time(s, &t) && (!any || t >= best)) { best = t; is = s; any = true; }
+    if (time(save, &saved)) for (const char* b : BEFORE) if (time(fresh + b, &t) && t <= saved) { if (!any || (is == own ? t >= best : t > best)) is = fresh + b; break; }      // the youngest that is older than the save
+    return is;
+}
 std::vector<std::string> FilesOf(const std::string& folder, const std::string& sort) {
     std::vector<std::string> v; std::error_code e;
     for (const auto& f : std::filesystem::directory_iterator(std::filesystem::path(std::u8string(folder.begin(), folder.end())), e)) { const auto u = f.path().generic_u8string(), m = f.path().filename().u8string(); const std::string p(u.begin(), u.end()), n(m.begin(), m.end()); if (n == sort || (n.size() > sort.size() + 1 && n.compare(n.size() - sort.size() - 1, std::string::npos, "." + sort) == 0)) v.push_back(p); }

@@ -128,6 +128,22 @@ round = 8
 bookmark = true
 
 [[site]]
+address = "fenceandfield.dirt"
+title = "Fence & Field"
+slogan = "Land, bought and sold"
+kind = "land"
+page = "#f1f2e6"
+panel = "#fdfdf6"
+ink = "#2b301f"
+muted = "#737a60"
+accent = "#59702a"
+on_accent = "#ffffff"
+head = "#39491d"
+on_head = "#eddf9c"
+font = "heavy"
+round = 5
+
+[[site]]
 address = "graniteledger.dirt"
 title = "Granite Ledger Bank"
 slogan = "Large loans, low interest"
@@ -308,14 +324,14 @@ id = "gravel"
 title = "Gravel"
 about = "For roads, pads and under a slab. It packs hard."
 look = "gravel"
-price = 42
+price = 80
 
 [[loose]]
 id = "sand"
 title = "Sand"
 about = "Easy to spread and level. For bedding pipes, and for filling gaps."
 look = "sand"
-price = 34
+price = 53
 
 [[loose]]
 id = "dirt"
@@ -337,6 +353,60 @@ title = "Clay"
 about = "Holds its shape and keeps water in. Heavy to dig."
 look = "clay"
 price = 26
+
+# ---- who wants loads, brought to the edge of a map by the truck. wants: the game's own names. One of them asks only for what a map one can get to really has
+[[buyer]]
+name = "Ridgeway Steel"
+text = "The furnace runs day and night. Ore goes straight from the truck into the bins."
+wants = ["rusty_ore", "rusty_ore_2"]
+
+[[buyer]]
+name = "Cold Creek Foundry"
+text = "We cast stove parts and manhole covers, and the ore pile is down to the gravel."
+wants = ["rusty_ore", "rusty_ore_2"]
+
+[[buyer]]
+name = "Halvorsen Refining"
+text = "We crush it, wash it and melt it. Bring the rock as it comes out of the hill."
+wants = ["gold_ore"]
+
+[[buyer]]
+name = "Bluebird Pigments"
+text = "Blue paint starts as blue rock. We grind it ourselves."
+wants = ["blue_ore", "blue_ore_2"]
+
+[[buyer]]
+name = "Clearview Glass"
+text = "Window glass is mostly this. Keep the topsoil out of it."
+wants = ["quartz", "quartz_gravel"]
+
+[[buyer]]
+name = "Redbank Brickworks"
+text = "The kiln is hot and the pit behind it is empty."
+wants = ["clay"]
+
+[[buyer]]
+name = "Tri-County Ready Mix"
+text = "We pour every day, and every day we run out."
+wants = ["sand", "gravel"]
+
+[[buyer]]
+name = "Greenacre Nursery"
+text = "For the beds and the pots, before the planting season."
+wants = ["topsoil"]
+
+# ---- what stands on a piece of land adds to its price: dollars for one of what a mod counts there. What a [[job_goal]] gives as `material` needs no line here
+[[built]]
+metric = "poles"
+each = 500
+
+[[built]]
+metric = "line_m"
+each = 2
+
+[[built]]
+metric = "transformers"
+each = 1900
 
 # ---- who else bids. low and high: the part of a client's budget they ask for
 [[contractor]]

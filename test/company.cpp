@@ -165,5 +165,14 @@ int main() {
         r.ReadAll(); Company q; Check("and that they were read", q.Load(r.Save(), &y) && q.Unread() == 0); c.Pass("home", 2); Check("later it is news again", c.Tell("One", "home") && c.Unread() == 3);
         for (int i = 0; i < 300; i++) c.Tell("n" + std::to_string(i), "home"); Check("the oldest go", c.Messages().size() == Company::KEPT && c.Messages().back().text == "n299"); c.ClearMessages(); Check("cleared", c.Messages().empty() && !c.Told("One", "home"));
     }
+    { // rows that make no sense to this version
+        std::string y; Company c; c.Found("Odd", "valley", 1000000); c.Buy("truck:1", "truck", "Truck", 100); std::string f = c.Save(); Cents money = c.Money();
+        f.replace(f.find("format = 1"), 10, "format = 2\nmotto = \"dig\""); f += "\n[[area]]\nkind = \"helipad\"\nx = 1\nz = 2\n\n[[loan]]\nid = \"l:9\"\nowed = -5\n\n[[machine]]\nid = \"truck:2\"\nitem = \"truck\"\nwhere = \"orbit\"\n\n[[account]]\nbalance = 7\n\n[[contract]]\nid = \"c:1\"\nstage = \"haggling\"\n\n[[goal]]\ncontract = \"c:1\"\nmetric = \"m\"\n\n[[pet]]\nname = \"Rex\"\n";
+        Company o; Check("an unknown area, loan, machine, account and contract cost only themselves", o.Load(f, &y) && o.Money() == money && o.Fleet().size() == 1 && o.Areas().empty() && o.Contracts().empty()); const std::string once = o.Save();
+        bool all = true; for (const char* w : { "format = 2", "motto", "helipad", "l:9", "orbit", "balance = 7", "haggling", "metric = \"m\"", "Rex" }) all = all && once.find(w) != std::string::npos && once.find(w) == once.rfind(w); Check("they stay in the file, once each", all);
+        for (int i = 0; i < 20; i++) { Company q; q.Load(o.Save(), &y); o = q; } Check("and it does not grow", o.Save() == once); Check("its machine is left alone, and its number not given again", o.Held("truck:2") && !o.Held("truck:1") && o.NewId("truck") == "truck:3");
+        using L = std::vector<Seen>; L v; o.See("valley", &v, {}); L w{ { "truck:1", "truck", "Truck" } }; o.See("valley", &w, {}); v.clear(); o.See("valley", &v, {}, [](const std::string& i) { return i == "truck"; }); Check("one whose mod is missing today is still on its map", o.Find("truck:1")->where == Where::map);
+        o.See("valley", &v, {}, [](const std::string&) { return false; }); Check("one that was sent back is at the depot", o.Find("truck:1")->where == Where::depot);
+    }
     return Done();
 }

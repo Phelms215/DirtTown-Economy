@@ -11,7 +11,7 @@ template <class T, class F> static void Keep(std::vector<T>& all, const T& one, 
 
 void Web::Read(const Data& d, const std::string& mod, std::vector<std::string>* wrong) {
     auto no = [&](const std::string& w) { if (wrong) wrong->push_back(w); };
-    static const char* const KINDS[] = { "shop", "used", "rental", "bank", "bids", "loose", "finance", "page", "own" }, * const SORTS[] = { "vehicle", "trailer", "attachment", "piece" };
+    static const char* const KINDS[] = { "shop", "used", "rental", "bank", "bids", "loose", "finance", "land", "page", "own" }, * const SORTS[] = { "vehicle", "trailer", "attachment", "piece" };
     for (const Table* t : d.All("site")) {
         Site s; s.address = Low(t->Text("address")); s.title = t->Text("title"); s.slogan = t->Text("slogan"); s.kind = t->Text("kind", "page"); s.bank = t->Text("bank"); s.text = t->Text("text"); s.sells = t->Texts("sells"); s.mod = mod;
         s.page = t->Text("page"); s.panel = t->Text("panel"); s.ink = t->Text("ink"); s.muted = t->Text("muted"); s.accent = t->Text("accent"); s.on_accent = t->Text("on_accent"); s.head = t->Text("head"); s.on_head = t->Text("on_head"); s.font = t->Text("font");
@@ -41,6 +41,10 @@ void Web::Read(const Data& d, const std::string& mod, std::vector<std::string>* 
         if (l.id.empty() || !(l.price > 0)) { no("a [[loose]] needs the game's name of a material as its id, and a price for one m3"); continue; }
         Keep(loose, l, [&](const Loose& o) { return o.id == l.id; });
     }
+    for (const Table* t : d.All("buyer")) {
+        Buyer b; b.name = t->Text("name"); b.text = t->Text("text"); b.wants = t->Texts("wants"); if (b.name.empty() || b.wants.empty()) { no("a [[buyer]] needs a name, and what it wants"); continue; } Keep(buyers, b, [&](const Buyer& o) { return o.name == b.name; });
+    }
+    for (const Table* t : d.All("built")) { Built b{ t->Text("metric"), t->Number("each", -1) }; if (b.metric.empty() || !(b.each >= 0 && b.each <= 1e7)) { no("a [[built]] needs a metric, and dollars for each"); continue; } Keep(built, b, [&](const Built& o) { return o.metric == b.metric; }); }
     for (const Table* t : d.All("contractor")) {
         Firm f; f.name = t->Text("name"); f.reputation = t->Number("reputation"); f.low = t->Number("low", .7); f.high = t->Number("high", 1);
         if (f.name.empty() || f.low <= 0 || f.high < f.low) { no("a [[contractor]] needs a name, and low below high"); continue; }
@@ -56,6 +60,10 @@ void Web::Read(const Data& d, const std::string& mod, std::vector<std::string>* 
         if (k.id.empty() || k.name.empty() || k.goals.empty()) { no("a [[job]] needs an id, a name and a [[job_goal]]"); continue; }
         Keep(jobs, k, [&](const JobKind& o) { return o.id == k.id; });
     }
+}
+double Web::Each(const std::string& metric) const {
+    for (const Built& b : built) if (b.metric == metric) return b.each;
+    double least = 0; for (const JobKind& j : jobs) for (const JobGoal& g : j.goals) if (g.metric == metric && g.material > 0 && (least <= 0 || g.material < least)) least = g.material; return least;
 }
 const Site* Web::Find(const std::string& a) const { const std::string l = Low(a); for (const Site& s : sites) if (s.address == l) return &s; return nullptr; }
 const Category* Web::Of(const Ware& w) const {

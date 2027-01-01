@@ -1,4 +1,5 @@
 #include "pages.h"
+#include "border.h"
 #include "browser.h"
 #include "catalog.h"
 #include "fleet.h"
@@ -6,13 +7,15 @@
 #include "host.h"
 #include "hq.h"
 #include "screen.h"
+#include "sell.h"
+#include "sites.h"
 #include "ui.h"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 
 namespace pages {
-using namespace economy; using Where = pages::Where; using ui::Row; using ui::Note; using ui::Button; using ui::Count; using ui::Hours;
+using namespace economy; using Where = pages::Where; using ui::Row; using ui::Note; using ui::Button; using ui::Named; using ui::Reached; using ui::Count; using ui::Hours;
 static std::string open, said; static ULONGLONG said_at = 0;
 const std::string& Saying() { static const std::string none; return GetTickCount64() - said_at < 7000 ? said : none; }
 void Hush() { said.clear(); }
@@ -27,9 +30,9 @@ static const game::SiteRow* RowOf(const Where& w, const std::string& map, int* a
     if (w.rows) for (size_t i = 0; i < w.rows->size(); i++) { const auto& r = (*w.rows)[i]; if (host::MapId(r.title) == map || (r.workshop && map.rfind(std::to_string(r.workshop) + "/", 0) == 0)) { *at = (int)i; return &r; } }
     return nullptr;
 }
-static std::vector<int> Ours(const game::SiteRow& r) {             // the company's saves there, the newest first
+static std::vector<int> Ours(const game::SiteRow& r, bool (*ours)(const std::string&) = host::Mine) {             // the company's saves there, the newest first
     namespace fs = std::filesystem; std::vector<std::pair<fs::file_time_type, int>> v;
-    for (size_t i = 0; i < r.saves.size(); i++) if (host::Mine(r.saves[i].file)) { std::error_code e; const std::string& f = r.saves[i].file; const auto t = fs::last_write_time(fs::path(std::u8string(f.begin(), f.end())), e); v.push_back({ e ? fs::file_time_type{} : t, (int)i }); }
+    for (size_t i = 0; i < r.saves.size(); i++) if (ours(r.saves[i].file)) { std::error_code e; const std::string& f = r.saves[i].file; const auto t = fs::last_write_time(fs::path(std::u8string(f.begin(), f.end())), e); v.push_back({ e ? fs::file_time_type{} : t, (int)i }); }
     std::sort(v.rbegin(), v.rend()); std::vector<int> out; for (const auto& p : v) out.push_back(p.second); return out;
 }
 static void Closed(bool on_maps) {                                // the game drops back to the start screen without a word
@@ -38,7 +41,7 @@ static void Closed(bool on_maps) {                                // the game dr
 }
 static void Go(const Where& w, int site, int save) { host::Chose(true, save < 0 ? "" : (*w.rows)[(size_t)site].title); *w.go = { save < 0 ? game::Choice::NEW : game::Choice::LOAD, site, std::max(0, save) }; }
 // ---- packing: what comes along to another map
-static struct { std::string to; std::set<std::string> on; bool clear = false; } pack;
+static struct { std::string to; std::set<std::string> on; bool clear = false; std::string theirs; } pack;      // theirs: what to know about one that belongs to the map
 static void PackFor(const std::string& map) {
     const economy::Company& c = host::Company(); pack = {}; pack.to = map; pack.clear = c.Active(map) && map != c.home && !c.leave.count(map); browser::Go("office/pack");
 }
@@ -50,11 +53,15 @@ static bool Open(const Where& w, const std::string& map) {        // to where on
     int i = 0; const game::SiteRow* r = RowOf(w, map, &i); if (!r) { Say(host::MapName(map) + " is not installed"); return false; }
     const auto mine = Ours(*r); Go(w, i, mine.empty() ? -1 : mine[0]); return true;
 }
-void Onward(const Where& w) { const std::string to = host::Next(); host::Next(""); if (!to.empty() && host::Company().Founded()) Open(w, to); }
+static void Plainly(const Where& w, const std::string& map) {     // the same without a company: to the newest save that is no company's, or afresh
+    int i = 0; const game::SiteRow* r = RowOf(w, map, &i); if (!r) return; const auto v = Ours(*r, [](const std::string& f) { return !host::Anyones(f); });
+    host::Chose(false, v.empty() ? "" : r->title); *w.go = { v.empty() ? game::Choice::NEW : game::Choice::LOAD, i, v.empty() ? 0 : v[0] };
+}
+void Onward(const Where& w, bool plain) { const std::string to = host::Next(); host::Next(""); if (to.empty()) return; if (plain) Plainly(w, to); else if (host::Company().Founded()) Open(w, to); }
 static void Packing(const Where& w) {
     economy::Company& c = host::Company(); const std::string to = pack.to;
     if (w.site && fleet::Packing()) { Note("The machines are being loaded up."); return; }
-    const Contract* k = c.Active(to); ui::Sub("To " + host::MapName(to) + (k ? ": " + k->name : to == c.home ? ", your home map" : "")); if (k) for (const Goal& g : k->goals) if (!g.Met()) Note(g.text);
+    const Contract* k = c.Active(to); ui::Sub("To " + host::MapName(to) + (k ? ": " + k->name : to == c.home ? ", your home map" : "")); if (k) for (const Goal& g : k->goals) if (!g.Met()) Row(Named(g), Reached(g));
     std::vector<std::string> ids; int there = 0, picked = 0; bool abroad = false; std::vector<const Asset*> list[4];
     for (const Asset& a : c.Fleet()) {
         if ((a.where == economy::Where::map && a.map == to) || (a.where == economy::Where::road && a.to == to)) { list[0].push_back(&a); there += a.parks; continue; }
@@ -77,10 +84,35 @@ static void Packing(const Where& w) {
         ui::Sub("The machines that belong to " + host::MapName(to)); if (const int hit = ui::Choice({ "Leave them there", "Clear them out" }, pack.clear ? 1 : 0, 60); hit >= 0) pack.clear = hit == 1;
         Note(pack.clear ? "They are taken away when the map opens, and do not come back in that save. Your own stay, and so does what a contract left there." : "They stand where they always did, and count towards the 20 vehicles the game has room for.");
     }
+    if (w.site) for (const std::string& id : ids) if (const Asset* a = c.Find(id); a && !fleet::Free(w.site, id)) if (game::CanGetOut()) Note("You sit in the " + a->name + ". You get out of it by yourself when it goes."); else Note("You sit in the " + a->name + ". Get out of it before you go: close this window, get out, and press " + help::Key("company") + " again. What you ticked stays ticked.", paper::kRed);
+    if (!pack.theirs.empty()) Note(pack.theirs);
     ui::Gap(); std::string why; auto Do = [&](bool leave) { if (picked > room) { Say("That is more than the map has room for"); return false; } if (to != c.home) { if (pack.clear) { c.clear.insert(to); c.leave.erase(to); } else { c.clear.erase(to); if (c.Active(to)) c.leave.insert(to); } } host::Changed(); if (fleet::Pack(w.site, ids, to, leave, &why)) { pack.on.clear(); return true; } Say(why); return false; };
     if (w.rows) { if (Button("Go to " + host::MapName(to), true) && Do(true)) Open(w, to); return; }
     if (game::CanLeave()) { if (Button("Save, and go to " + host::MapName(to), true) && Do(true)) screen::Close(); Next(); }
     if (!ids.empty() && Button("Send these ahead")) { if (Do(false)) { host::Next(to); Say("They are on their way. When you leave this map, " + host::MapName(to) + " opens"); } }
+}
+
+// ---- at the edge of the map: where to go from here
+bool Leave(const Where& w) {
+    static char find[48] = ""; if (!w.site) return false; const economy::Company& c = host::Company(); const bool firm = c.Founded(); std::string to; bool gone = false;
+    if (border::Stopped()) { Note("This is the edge of the map: you go no further here.", paper::kInk); if (Button(border::Turns() ? "Stay here, and turn around" : "Stay here", true)) return true; if (!border::Turns()) Note("What lies on your truck is not tied down, so you have to turn around by yourself."); ui::Gap(); }
+    if (firm) sell::Page(w.site);
+    if (!game::CanLeave()) { Note("Economy cannot leave a map by itself on this version of the game. Leave it by the Escape menu."); return false; }
+    if (firm && fleet::Packing()) { Note("The machines are being loaded up."); return false; }
+    Note(firm ? "Choose a map. Then you tick the machines that come along, and the game saves before you go." : "The game saves this map first, then the other one opens: your newest save there, or a new one. Without a company no machines come along.");
+    const auto& all = host::Places(); auto There = [&](const std::string& m) { return std::any_of(all.begin(), all.end(), [&](const host::Place& p) { return host::Is(p, m); }); };
+    std::set<std::string> done{ host::Map() }; int n = 0;
+    auto Line = [&](const std::string& map, const std::string& name, const std::string& right) {
+        ImGui::PushID(n++); if (firm) { if (ui::Pick("##to", name, right, false)) to = map; } else if (Fold("leave:" + map, name, right)) { if (Button("Save, and go to " + name, true)) { host::Next(map); game::Leave(w.site); gone = true; } ui::Gap(); } ImGui::PopID();
+    };
+    if (firm) {
+        if (!host::AtHome()) { ui::Sub("Home"); done.insert(c.home); if (all.empty() || There(c.home)) Line(c.home, host::MapName(c.home), "home"); else Row(host::MapName(c.home), "not installed"); }
+        bool any = false; for (const Contract& k : c.Contracts()) if (k.stage == Stage::active && !k.Supply() && k.map != host::Map()) { if (!any) ui::Sub("Contracts under way"); any = true; done.insert(k.map); if (all.empty() || There(k.map)) Line(k.map, host::MapName(k.map), k.name); else Row(host::MapName(k.map) + ", not installed", k.name); }
+    }
+    ui::Sub("Other maps"); if (all.empty()) { Note("Which maps are installed is known once you have been on the start screen."); } else ui::Field("##find", find, sizeof find, "Search the maps");
+    for (const host::Place& p : all) if (std::none_of(done.begin(), done.end(), [&](const std::string& m) { return host::Is(p, m); }) && p.title != host::MapTitle() && ui::Has(p.title, find)) { const std::string id = host::MapId(p.title); Line(id, p.title, firm && c.maps.count(id) ? "been there" : ""); }
+    if (!to.empty()) { PackFor(to); for (const std::string& id : border::Along(w.site, &pack.theirs)) pack.on.insert(id); }
+    return gone;
 }
 
 bool Founding(const Where& w) {
@@ -104,6 +136,7 @@ bool Founding(const Where& w) {
     name[0] = 0; browser::Fresh(); return true;
 }
 
+static void Loads(const Contract& k) { ui::Sub(k.name); Row("For " + k.client + ", at the edge of any map", Count(std::floor(k.goals[0].have)) + " of " + Count(k.goals[0].need)); Row("Time", k.hours > 0 ? Hours(k.worked) + " of " + Hours(k.hours) : Hours(k.worked)); }
 static void Overview(const Where& w) {
     if (w.rows) Closed(false);
     economy::Company& c = host::Company();
@@ -111,14 +144,14 @@ static void Overview(const Where& w) {
     Row("Reputation", Count(c.reputation)); Row("Home map", host::MapName(c.home)); Row("Time worked", "day " + Count(std::floor(c.hour / DAY) + 1) + ", " + Hours(std::fmod(c.hour, DAY)));
     Row("Contracts under way", std::to_string(c.Working()) + " of " + std::to_string(c.Jobs()));
     if (w.rows) {
-        for (const Contract& k : c.Contracts()) if (k.stage == Stage::active) { ImGui::PushID(k.id.c_str()); ui::Sub(k.name); Row(host::MapName(k.map), k.hours > 0 ? Hours(k.worked) + " of " + Hours(k.hours) : Hours(k.worked)); Visit(w, k.map, "Go to the site"); ImGui::PopID(); }
+        for (const Contract& k : c.Contracts()) if (k.stage == Stage::active && k.Supply()) Loads(k); else if (k.stage == Stage::active) { ImGui::PushID(k.id.c_str()); ui::Sub(k.name); Row(host::MapName(k.map), k.hours > 0 ? Hours(k.worked) + " of " + Hours(k.hours) : Hours(k.worked)); Visit(w, k.map, "Go to the site"); ImGui::PopID(); }
         ui::Sub("Home"); ImGui::PushID("home"); Visit(w, c.home, "Go to the home map"); ImGui::PopID(); return;
     }
     ui::Sub(host::MapTitle());
-    if (const Contract* k = c.Active(host::Map())) { Row(k->name, k->hours > 0 ? Hours(k->worked) + " of " + Hours(k->hours) : Hours(k->worked)); for (const Goal& g : k->goals) Row((g.Met() ? "+ " : "- ") + g.text, (g.have < 0 ? std::string("?") : Count(g.have)) + " / " + Count(g.need)); }
+    if (const Contract* k = c.Active(host::Map())) { Row(k->name, k->hours > 0 ? Hours(k->worked) + " of " + Hours(k->hours) : Hours(k->worked)); for (const Goal& g : k->goals) Row((g.Met() ? "+ " : "- ") + Named(g), Reached(g)); }
     else Note("You have no contract on this map. The map's own jobs still pay the company.");
     if (host::Company().Active(host::Map())) Note("The map's own jobs rest until this contract is done.");
-    for (const Contract& k : c.Contracts()) if (k.stage == Stage::active && k.map != host::Map()) { ImGui::PushID(k.id.c_str()); ui::Sub(k.name); Row(host::MapName(k.map), k.hours > 0 ? Hours(k.worked) + " of " + Hours(k.hours) : Hours(k.worked)); Visit(w, k.map, "Go to the site"); ImGui::PopID(); }
+    for (const Contract& k : c.Contracts()) if (k.stage == Stage::active && k.Supply()) Loads(k); else if (k.stage == Stage::active && k.map != host::Map()) { ImGui::PushID(k.id.c_str()); ui::Sub(k.name); Row(host::MapName(k.map), k.hours > 0 ? Hours(k.worked) + " of " + Hours(k.hours) : Hours(k.worked)); Visit(w, k.map, "Go to the site"); ImGui::PopID(); }
     if (!host::AtHome()) { ui::Sub("Home"); ImGui::PushID("home"); Visit(w, c.home, "Pack up and go home"); ImGui::PopID(); }
     if (const PlannerApi* plan = host::Planner()) {
         PlanNeed needs[64]; const int n = std::min(64, plan->Needs("", needs, 64)); if (n > 0) ui::Sub("Still needed for what is planned here"); Cents sum = 0;
@@ -227,6 +260,6 @@ static void Messages() {
 // ---- the office: the company's own site
 const std::vector<std::pair<std::string, std::string>>& Office(bool start) { static const std::vector<std::pair<std::string, std::string>> A = { { "", "Overview" }, { "maps", "Maps" }, { "fleet", "Fleet" }, { "hq", "Headquarters" }, { "books", "Books" }, { "messages", "Notifications" }, { "help", "Help" } }, B = { A[0], A[2], A[3], A[4], A[5], A[6] }; return start ? A : B; }
 void Office(const Where& w, const std::string& path) {
-    if (path == "maps" && w.rows) Maps(w); else if (path == "fleet") Fleet(w); else if (path == "pack" && !pack.to.empty() && !(w.site && pack.to == host::Map())) Packing(w); else if (path == "hq") Headquarters(w); else if (path == "books") Books(w); else if (path == "messages") Messages(); else if (path == "help") help::Page(); else Overview(w);
+    if (path == "maps" && w.rows) Maps(w); else if (path == "fleet") Fleet(w); else if (path == "pack" && !pack.to.empty() && !(w.site && pack.to == host::Map())) Packing(w); else if (path == "leave" && w.site) Leave(w); else if (path == "hq") Headquarters(w); else if (path == "books") Books(w); else if (path == "messages") Messages(); else if (path == "cart") sites::Cart(w); else if (path == "help") help::Page(); else Overview(w);
 }
 }

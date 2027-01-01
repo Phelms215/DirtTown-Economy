@@ -1,14 +1,18 @@
 #include "api.h"
 #include "browser.h"
 #include "catalog.h"
+#include "contracts.h"
+#include "estate.h"
 #include "fleet.h"
 #include "game/game.h"
 #include "host.h"
 #include "loose.h"
 #include "screen.h"
+#include "sell.h"
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <set>
 
 namespace api {
 using namespace economy;
@@ -41,6 +45,8 @@ static void Title(const char* item, char* out, int n) { std::string t = T(item);
 struct Layer { std::string type; int (*lay)(uintptr_t, const char*, const EconomyPiece*, int, char*, int); };
 static std::vector<Layer> layers;
 static int Lays(const char* type, int (*lay)(uintptr_t, const char*, const EconomyPiece*, int, char*, int)) { if (!type || !*type || !lay) return 0; std::erase_if(layers, [&](const Layer& l) { return l.type == type; }); layers.push_back({ type, lay }); return 1; }
+static std::set<std::pair<std::string, std::string>> laid;         // contract, type: this mod has put up its part already, and another one had to wait
+void Laid() { laid.clear(); }
 bool Lay(uintptr_t site, const Contract& c, const Data& file, std::string* why) {
     struct Words { std::string type; std::vector<std::string> notes; std::vector<const char*> at; }; std::vector<std::unique_ptr<Words>> words; std::map<const Layer*, std::vector<EconomyPiece>> to;
     for (const Table* t : file.All("piece")) {
@@ -51,7 +57,7 @@ bool Lay(uintptr_t site, const Contract& c, const Data& file, std::string* why) 
         for (const auto& [k, v] : t->keys) if (k != "id" && k != "type" && k != "at" && k != "turned" && k != "state" && k != "ends") { w->notes.push_back(k); w->notes.push_back(t->Text(k)); if (const double* d = std::get_if<double>(&v.v)) { char n[32]; snprintf(n, sizeof n, "%g", *d); w->notes.back() = n; } }
         for (const std::string& s : w->notes) w->at.push_back(s.c_str()); p.type = w->type.c_str(); p.notes = w->at.data(); p.note_count = (int)w->at.size() / 2; to[own].push_back(p); words.push_back(std::move(w));
     }
-    for (const auto& [l, pieces] : to) { char no[256] = ""; int ok = 0; Safely(l->type, [&, l = l, p = pieces.data(), n = (int)pieces.size()] { ok = l->lay(site, c.id.c_str(), p, n, no, sizeof no); }); no[sizeof no - 1] = 0; if (!ok) { *why = *no ? no : "the mod for " + l->type + " did not do it"; return false; } }
+    for (const auto& [l, pieces] : to) { if (laid.count({ c.id, l->type })) continue; char no[256] = ""; int ok = 0; Safely(l->type, [&, l = l, p = pieces.data(), n = (int)pieces.size()] { ok = l->lay(site, c.id.c_str(), p, n, no, sizeof no); }); no[sizeof no - 1] = 0; if (!ok) { *why = *no ? no : "the mod for " + l->type + " did not do it"; return false; } laid.insert({ c.id, l->type }); }
     return true;
 }
 
@@ -69,6 +75,7 @@ void Put(uintptr_t site, const EconomyTruck& t, const Data& from) {
 // ---- deliveries
 struct Carrier { std::string mod; int (*take)(uintptr_t, const EconomyOrder*); }; static std::vector<Carrier> carriers; static uint32_t last_order = 0;
 static int Carries(const char* mod, int (*take)(uintptr_t, const EconomyOrder*)) { if (!mod || !*mod) return 0; std::erase_if(carriers, [&](const Carrier& c) { return c.mod == mod; }); if (take) carriers.push_back({ mod, take }); return 1; }
+bool Carried() { return !carriers.empty(); }
 uint32_t Offer(uintptr_t site, const std::string& item, const std::string& title, int sort, double left, double kg, double x, double z) {
     const EconomyOrder o{ ++last_order, item.c_str(), title.c_str(), sort, left, kg, { x, z } };
     for (const Carrier& c : carriers) { int yes = 0; if (Safely(c.mod, [&] { yes = c.take(site, &o); }) && yes) return o.id; } return 0;
@@ -85,7 +92,10 @@ static const EconomyApi TABLE = { ECONOMY_API,
     browser::Site, []() -> int { return screen::IsOpen(); }, [](const char* a) { screen::Open(T(a)); },
     Carries, Deliver, [](uint32_t o, double m3) { return std::isfinite(m3) ? loose::Tipped(o, m3) : 0; }, [](uint32_t o) { if (!fleet::GiveBack(o)) loose::GiveBack(o); },
     [] { return host::Company().Founded() ? host::Slug().c_str() : ""; },
-    [](const char* from, const char* text) -> int { if (!text || !*text) return 0; host::Tell(text, from); return host::Company().Founded() && host::Usable(nullptr); }
+    [](const char* from, const char* text) -> int { if (!text || !*text) return 0; host::Tell(text, from); return host::Company().Founded() && host::Usable(nullptr); },
+    sell::Good, sell::Demand, sell::SetDemand, sell::Price, sell::Want, sell::OnDelivery,
+    estate::Worth, contracts::Of, contracts::On,
+    [] { return host::Company().Founded() ? host::Company().name.c_str() : ""; }
 };
 void Init(const MLApi* a, const char* mod) { ml = a; MOD = mod; }
 }

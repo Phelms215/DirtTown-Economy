@@ -4,6 +4,7 @@
 #include "help.h"
 #include "hq.h"
 #include "loose.h"
+#include "border.h"
 #include "browser.h"
 #include "pages.h"
 #include "ui.h"
@@ -12,7 +13,7 @@
 
 namespace screen {
 static const MLApi* ml; static const char* MOD;
-static bool open = false, fresh = false;
+static bool open = false, fresh = false, at_edge = false;         // at_edge: opened from the card at the edge of the map
 // The station: the game asks each picture whether its screen stays. Ours is drawn in its place, in the loader's frame.
 static ULONGLONG asked = 0; static bool leave = false, fittings = false, plain = false;
 
@@ -36,8 +37,10 @@ static int Station(uintptr_t) {
     if (leave) { leave = false; asked = 0; return 1; } return fittings ? 3 : 0;
 }
 void Init(const MLApi* api, const char* mod) { ml = api; MOD = mod; game::OnStation(Station); }
-void Site() { if (open) Show(false); asked = 0; }
-void Tick() { if (!ml->KeyPressed(MOD, "company")) return; const PlannerApi* plan = host::Planner(); if (open) Show(false); else if (!host::Map().empty() && !(plan && plan->IsOpen())) Show(true); }
+void Site() { if (open) Show(false); asked = 0; at_edge = false; }
+void Tick() { if (!ml->KeyPressed(MOD, "company")) return; const PlannerApi* plan = host::Planner(); if (open) Show(false); else if (!host::Map().empty() && !(plan && plan->IsOpen())) {
+    at_edge = border::Answer(); if (host::Company().Founded()) { if (at_edge) browser::Go("office/leave"); else if (browser::Here() == "office/leave") browser::Go("office"); } Show(true); } }
+void AtEdge() { const PlannerApi* plan = host::Planner(); if (open || host::Map().empty() || (plan && plan->IsOpen())) return; at_edge = true; if (host::Company().Founded()) browser::Go("office/leave"); Show(true); }
 bool IsOpen() { return open || GetTickCount64() - asked < 300; }
 void Open(const std::string& address) { if (host::Map().empty() || !host::Company().Founded()) return; browser::Go(address); if (!IsOpen()) Show(true); }
 void Frame(uintptr_t site) {
@@ -56,6 +59,7 @@ void Frame(uintptr_t site) {
     bool close = false; pages::Where w; w.site = site; w.station = station; if (station) w.fit = &fittings;
     if (ImGui::Begin("##economy_company", nullptr, FLAGS)) {
         if (web) { close = browser::Frame(w, "Close"); paper::KeepOnScreen(0); }
+        else if (at_edge && usable) { paper::Sheet(); close = paper::Title("LEAVE THIS MAP", "Close"); pages::Said(); if (ImGui::BeginChild("##leave")) close |= pages::Leave(w); ImGui::EndChild(); paper::KeepOnScreen(); }
         else { paper::Sheet(); close = paper::Title("FOUND A COMPANY", "Close"); if (!usable) { ui::Note("The company's file cannot be read, so nothing is changed in it:"); ui::Note(why, paper::kRed); } else pages::Founding(w); paper::KeepOnScreen(); }
     }
     ImGui::End(); if (escaped.exchange(false)) { if (ImGui::GetIO().WantTextInput) ImGui::ClearActiveID(); else close = true; }

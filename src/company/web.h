@@ -18,6 +18,7 @@ struct JobKind {
     double base = 0, hours = 0, needs = 0, reputation = 1, weight = .4; std::vector<std::string> maps, mods; std::vector<JobGoal> goals;       // mods: those it cannot be done without
 };
 struct Loose { std::string id, title, about, look; double price = 0; };       // material sold by the m3 and tipped where one wants it. id: the game's own name. look: sand, gravel, clay or dirt
+struct Built { std::string metric; double each = 0; };            // what one of something that stands on a piece of land adds to its price, in dollars
 struct Used { std::string id, item; Cents price = 0, upkeep = 0; double part = 1; };
 struct Ware { std::string id, title, sort; Cents price = 0; };     // as the catalog has it
 
@@ -26,7 +27,7 @@ uint64_t Seed(const std::string& text, uint64_t n);
 
 class Web {
 public:
-    std::vector<Site> sites; std::vector<Bank> banks; std::vector<Category> categories; std::vector<Firm> firms; std::vector<JobKind> jobs; std::vector<Loose> loose;
+    std::vector<Site> sites; std::vector<Bank> banks; std::vector<Category> categories; std::vector<Firm> firms; std::vector<JobKind> jobs; std::vector<Loose> loose; std::vector<Buyer> buyers; std::vector<Built> built;
     std::map<std::string, std::string> placed;                     // item: category, from [place]
     void Read(const Data& d, const std::string& mod, std::vector<std::string>* wrong);         // a later file replaces what has the same address or id
     const Site* Find(const std::string& address) const;
@@ -35,6 +36,7 @@ public:
     // The used machines of a day: the same for the same company and day, whatever is loaded again
     std::vector<Used> Yard(const std::vector<Ware>& all, const std::string& company, int day, int most = 8) const;
     bool Make(const JobKind& k, uint64_t n, const std::string& map, double hour, Contract* out) const;       // a piece of work with a budget and rivals
+    double Each(const std::string& metric) const;                  // what one of it is worth where it stands: by [[built]], else what a job says its material costs. 0: nobody says
     double Material(const Contract& c) const;                      // dollars, roughly
 };
 }

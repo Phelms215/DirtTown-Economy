@@ -2,6 +2,7 @@
 #include "pictures.h"
 #include "imgui_internal.h"
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace ui {
@@ -67,6 +68,7 @@ static void Shape(ImDrawList* dl, ImVec2 a, float w, float h, int shape, ImU32 c
     if (shape == 0) { Box(.1f, .34f, .58f, .68f); Box(.62f, .24f, .86f, .68f); Wheel(.24f); Wheel(.5f); Wheel(.75f); }
     else if (shape == 1) { Box(.22f, .4f, .9f, .66f); dl->AddLine(ImVec2(X(.06f), Y(.64f)), ImVec2(X(.24f), Y(.6f)), c, h * .06f); Wheel(.6f); Wheel(.76f); }
     else if (shape == 2) { const ImVec2 q[] = { ImVec2(X(.22f), Y(.26f)), ImVec2(X(.78f), Y(.26f)), ImVec2(X(.7f), Y(.76f)), ImVec2(X(.34f), Y(.76f)) }; dl->AddConvexPolyFilled(q, 4, c); for (int i = 0; i < 4; i++) dl->AddLine(ImVec2(X(.38f + .1f * i), Y(.76f)), ImVec2(X(.38f + .1f * i), Y(.9f)), c, h * .06f); }
+    else if (shape == FIELD) { dl->AddTriangleFilled(ImVec2(X(.1f), Y(.52f)), ImVec2(X(.36f), Y(.2f)), ImVec2(X(.62f), Y(.52f)), paper::Col(c, .45f)); dl->AddTriangleFilled(ImVec2(X(.4f), Y(.52f)), ImVec2(X(.66f), Y(.3f)), ImVec2(X(.92f), Y(.52f)), paper::Col(c, .6f)); Box(.06f, .52f, .94f, .58f); for (int i = 0; i < 5; i++) Box(.1f + .18f * i, .62f, .15f + .18f * i, .9f); Box(.06f, .7f, .94f, .74f); }
     else if (shape >= HEAP) {                                      // a heap, in the color of what it is
         static const ImU32 COLORS[] = { IM_COL32(214, 184, 122, 255), IM_COL32(142, 140, 134, 255), IM_COL32(168, 104, 66, 255), IM_COL32(98, 72, 48, 255) }; const ImU32 on = COLORS[std::min(shape - HEAP, 3)]; ImVec2 q[] = { ImVec2(X(.06f), Y(.86f)), ImVec2(X(.3f), Y(.44f)), ImVec2(X(.44f), Y(.27f)), ImVec2(X(.56f), Y(.27f)), ImVec2(X(.7f), Y(.44f)), ImVec2(X(.94f), Y(.86f)) };
         dl->AddConvexPolyFilled(q, 6, on); for (int i = 0; i < 26; i++) { const float t = std::fmod(i * .618f, 1.f), v = std::sqrt(std::fmod(i * .7549f + .1f, 1.f)), px = .5f + (t - .5f) * .8f * v, py = .3f + .53f * v; dl->AddCircleFilled(ImVec2(X(px), Y(py)), h * .022f, i % 2 ? IM_COL32(255, 255, 255, 60) : IM_COL32(0, 0, 0, 60)); }
@@ -81,6 +83,40 @@ bool Ware(const char* id, const std::string& item, int shape, const std::string&
     float x1 = p.x + w - 12 * k; { paper::Font f(paper::fMonoBold, paper::kMono * 1.1f); const ImVec2 s = ImGui::CalcTextSize(right.c_str()); x1 -= s.x; dl->AddText(ImVec2(x1, p.y + (under.empty() ? 22 : 12) * k), look.ink, right.c_str()); }
     if (!under.empty()) { paper::Font f(paper::fLabel, paper::kSmall); const ImVec2 s = ImGui::CalcTextSize(under.c_str()); const float x = p.x + w - 12 * k - s.x; x1 = std::min(x1, x); dl->AddText(ImVec2(x, p.y + 34 * k), look.muted, under.c_str()); }
     const float x0 = b.x + 12 * k; dl->PushClipRect(p, ImVec2(x1 - 10 * k, p.y + h), true); { paper::Font f(look.font == Look::PLAIN ? paper::fBold : Head(), paper::kLabel); dl->AddText(ImVec2(x0, p.y + (small.empty() ? 21 : 12) * k), look.ink, title.c_str()); } { paper::Font f(paper::fLabel, paper::kSmall); dl->AddText(ImVec2(x0, p.y + 34 * k), look.muted, small.c_str()); } dl->PopClipRect(); return hit;
+}
+// ---- mails
+static std::string Cut(const std::string& t, float w) {            // as much as fits, in the font that is on
+    if (ImGui::CalcTextSize(t.c_str()).x <= w) return t;
+    size_t a = 0, b = t.size();
+    while (a + 1 < b) { const size_t m = (a + b) / 2; if (ImGui::CalcTextSize((t.substr(0, m) + "...").c_str()).x <= w) a = m; else b = m; }
+    while (a > 0 && ((unsigned char)t[a] & 0xC0) == 0x80) a--;      // not through a letter of two bytes
+    while (a > 0 && t[a - 1] == ' ') a--;
+    return t.substr(0, a) + "...";
+}
+static void Face(ImDrawList* dl, ImVec2 m, float r, const std::string& name) {      // a round badge with the sender's letters, always in the same color
+    static const ImU32 COLORS[] = { IM_COL32(47, 107, 70, 255), IM_COL32(168, 84, 42, 255), IM_COL32(52, 92, 140, 255), IM_COL32(124, 72, 128, 255), IM_COL32(150, 112, 30, 255), IM_COL32(40, 118, 122, 255), IM_COL32(158, 58, 62, 255), IM_COL32(92, 94, 104, 255) };
+    unsigned h = 2166136261u; for (unsigned char c : name) h = (h ^ c) * 16777619u;
+    std::string t; bool start = true; for (char c : name) { if (start && isalnum((unsigned char)c) && t.size() < 2) t += (char)toupper((unsigned char)c); start = c == ' '; }
+    dl->AddCircleFilled(m, r, COLORS[(h ^ h >> 13 ^ h >> 21) % 8], 32); paper::Font f(paper::fBold, r * .95f / paper::S()); const ImVec2 s = ImGui::CalcTextSize(t.c_str()); dl->AddText(ImVec2(std::floor(m.x - s.x / 2), std::floor(m.y - s.y / 2)), IM_COL32_WHITE, t.c_str());
+}
+bool Mail(const char* id, const std::string& from, const std::string& subject, const std::string& small, const std::string& when, bool fresh) {
+    const float k = paper::S(), h = std::floor(54 * k), w = std::max(1.f, ImGui::GetContentRegionAvail().x); const ImVec2 p = ImGui::GetCursorScreenPos(); const bool hit = ImGui::InvisibleButton(id, ImVec2(w, h)), over = ImGui::IsItemHovered();
+    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + h + paper::Px(1))); ImGui::Dummy(ImVec2(0, 0)); ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + h + paper::Px(1))); if (!ImGui::IsRectVisible(p, ImVec2(p.x + w, p.y + h))) return hit;
+    ImDrawList* dl = ImGui::GetWindowDrawList(); dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), fresh ? look.panel : paper::Col(look.panel, .45f)); if (over) dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), paper::Col(look.accent, .10f));
+    if (fresh) dl->AddRectFilled(p, ImVec2(p.x + 4 * k, p.y + h), look.accent); dl->AddRectFilled(ImVec2(p.x, p.y + h), ImVec2(p.x + w, p.y + h + paper::Px(1)), paper::Col(look.ink, .12f));
+    Face(dl, ImVec2(p.x + 32 * k, p.y + h / 2), 16 * k, from); float x1 = p.x + w - 14 * k;
+    { paper::Font f(fresh ? paper::fBold : paper::fLabel, paper::kSmall); const ImVec2 s = ImGui::CalcTextSize(when.c_str()); dl->AddText(ImVec2(x1 - s.x, p.y + 10 * k), fresh ? look.accent : look.muted, when.c_str()); x1 -= std::max(s.x, 62 * k) + 16 * k; }
+    const float x0 = p.x + 60 * k, wide = std::floor(std::min(230 * k, w * .24f)), x2 = x0 + wide + 16 * k; paper::Font f(fresh ? paper::fBold : paper::fLabel, paper::kLabel * .95f);
+    dl->AddText(ImVec2(x0, p.y + 9 * k), look.ink, Cut(from, wide).c_str()); dl->AddText(ImVec2(x2, p.y + 9 * k), look.ink, Cut(subject, x1 - x2).c_str());
+    if (!small.empty()) { paper::Font g(paper::fLabel, paper::kSmall); dl->AddText(ImVec2(x2, p.y + 31 * k), look.muted, Cut(small, x1 - x2).c_str()); } return hit;
+}
+void Letter(const std::string& from, const std::string& address, const std::string& to, const std::string& subject, const std::string& when) {
+    const float k = paper::S(), w = std::max(1.f, ImGui::GetContentRegionAvail().x); { paper::Font f(Head(), paper::kSection * 1.25f); ImGui::PushStyleColor(ImGuiCol_Text, look.ink); for (const std::string& l : Lines(subject, w)) ImGui::TextUnformatted(l.c_str()); ImGui::PopStyleColor(); } Gap(4);
+    const ImVec2 p = ImGui::GetCursorScreenPos(); ImDrawList* dl = ImGui::GetWindowDrawList(); const float h = std::floor(46 * k); Face(dl, ImVec2(p.x + 20 * k, p.y + 21 * k), 19 * k, from); float x = p.x + 52 * k, x1 = p.x + w;
+    { paper::Font f(paper::fLabel, paper::kSmall); const ImVec2 s = ImGui::CalcTextSize(when.c_str()); x1 -= s.x; dl->AddText(ImVec2(x1, p.y + 4 * k), look.muted, when.c_str()); x1 -= 16 * k; }
+    float after; { paper::Font f(paper::fBold, paper::kLabel); const std::string t = Cut(from, x1 - x); dl->AddText(ImVec2(x, p.y), look.ink, t.c_str()); after = x + ImGui::CalcTextSize(t.c_str()).x + 10 * k; }
+    { paper::Font f(paper::fLabel, paper::kSmall); if (!address.empty() && after < x1) dl->AddText(ImVec2(after, p.y + 4 * k), look.muted, Cut("<" + address + ">", x1 - after).c_str()); dl->AddText(ImVec2(x, p.y + 23 * k), look.muted, Cut("to " + to, x1 - x).c_str()); }
+    ImGui::Dummy(ImVec2(w, h)); Rule(); Gap(6);
 }
 void Photo(const std::string& item, float high) {
     const float h = std::floor(high * paper::S()), w = std::floor(h * 16 / 9); const ImVec2 p = ImGui::GetCursorScreenPos(); if (pictures::Draw(ImGui::GetWindowDrawList(), item, p, ImVec2(p.x + w, p.y + h), std::min(look.round, 8.f) * paper::S())) { ImGui::Dummy(ImVec2(w, h)); Gap(); }
@@ -154,4 +190,15 @@ bool Has(const std::string& text, const char* part) {
 }
 std::string Hours(double h) { char b[32]; snprintf(b, sizeof b, "%.1f h", h); return b; }
 std::string Count(double n) { char b[32]; snprintf(b, sizeof b, "%.4g", n); return b; }
+// What is counted is called "Curb, m" or "Close the lane, %" in its file. The sign goes with the number
+static std::string Sign(const economy::Goal& g) { for (const char* u : { "%", "m", "m2", "m3", "t" }) if (g.text.size() > strlen(u) + 2 && g.text.ends_with(std::string(", ") + u)) return u; return ""; }
+static std::string With(double n, const std::string& u) { return Count(u == "%" ? std::floor(n) : n) + (u.empty() || u == "%" ? u : " " + u); }
+std::string Plain(const economy::Goal& g) { const std::string u = Sign(g); return u.empty() ? g.text : g.text.substr(0, g.text.size() - u.size() - 2); }
+std::string Named(const economy::Goal& g) { return Plain(g) + (g.text.ends_with(":") ? "" : ":"); }
+std::string Asked(const economy::Goal& g) { const std::string u = Sign(g); return g.most ? "at most " + With(g.need, u) : u == "%" && g.need == 100 ? "" : With(g.need, u); }
+std::string Reached(const economy::Goal& g) {
+    if (g.have < 0) return "not counted yet";
+    const std::string u = Sign(g), asked = Asked(g);
+    return asked.empty() ? With(g.have, u) : (u == "%" ? With(g.have, u) : Count(g.have)) + (g.most ? ", " : " of ") + asked;
+}
 }

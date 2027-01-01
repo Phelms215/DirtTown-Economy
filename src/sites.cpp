@@ -1,17 +1,21 @@
 #include "sites.h"
+#include "api.h"
 #include "browser.h"
+#include "estate.h"
 #include "catalog.h"
 #include "fleet.h"
+#include "company/cart.h"
 #include "company/heap.h"
 #include "game/game.h"
 #include "host.h"
 #include "loose.h"
 #include "screen.h"
+#include "sell.h"
 #include <algorithm>
 #include <cmath>
 
 namespace sites {
-using namespace economy; using Where = pages::Where; using ui::Button; using ui::Count; using ui::Dim; using ui::Hours; using ui::Note; using ui::Row;
+using namespace economy; using Where = pages::Where; using ui::Button; using ui::Named; using ui::Reached; using ui::Asked; using ui::Plain; using ui::Count; using ui::Dim; using ui::Hours; using ui::Note; using ui::Row;
 static const char* const SORTS[] = { "vehicle", "trailer", "attachment", "piece" };
 static Ware WareOf(const catalog::Item& i) { return { i.id, i.title, SORTS[(int)i.sort], i.price }; }
 static std::string Percent(double p) { char b[32]; snprintf(b, sizeof b, "%.2f %%", p * 100); return b; }
@@ -31,13 +35,45 @@ static char find[64] = "";
 void Clear() { find[0] = 0; }
 static std::string opened;                                        // the one whose buttons show
 static bool Line(const catalog::Item& i, const std::string& id, const std::string& small, const std::string& right, const std::string& under) { ImGui::PushID(id.c_str()); if (ui::Ware("##w", i.id, (int)i.sort, i.title, small, right, under, opened == id)) { opened = opened == id ? "" : id; ui::Unsure(); } ImGui::PopID(); return opened == id; }
+// ---- the shopping cart: of the company we are in, until the game is closed
+static economy::Cart& Basket() { static economy::Cart cart; static std::string of; if (of != host::Slug()) { of = host::Slug(); cart = {}; } return cart; }
+int Carted() { return Basket().Count(); }
+static std::string Weight(double kg) { return kg < 1000 ? Count(std::round(kg)) + " kg" : Count(std::round(kg / 100) / 10) + " t"; }
+static std::string Things(int n) { return std::to_string(n) + (n == 1 ? " thing" : " things"); }
+static void Amount(int* n, int least) {                            // - 3 +
+    if (Button("-")) *n = std::max(least, *n - 1); pages::Next(); if (Button("+")) *n = std::min(economy::Cart::MOST, *n + 1); pages::Next(); if (Button("+ 5")) *n = std::min(economy::Cart::MOST, *n + 5);
+}
+static void ToCart(const catalog::Item& i) {
+    static std::string of; static int n = 1; if (of != i.id) { of = i.id; n = 1; } economy::Cart& cart = Basket(); const int in = cart.Of(i.id);
+    Row("How many", std::to_string(n) + (n > 1 ? ", " + Dollars(host::Cost(i.id) * n) : "")); Amount(&n, 1); pages::Next();
+    if (Button("Add to cart", true)) { const int got = cart.Add(i.id, n); pages::Say(!got ? "The cart is full: it holds " + std::to_string(economy::Cart::MOST) + " things" : std::to_string(got) + " x " + i.title + (cart.Of(i.id) > got ? " more" : "") + " in the cart. It is up next to the bell"); n = 1; }
+    if (in) Dim("In the cart: " + std::to_string(in)); ui::Gap(2);
+}
+void Cart(const Where& w) {
+    economy::Cart& cart = Basket(); std::vector<fleet::Want> all; for (const auto& l : std::vector<economy::Cart::Line>(cart.lines)) if (const catalog::Item* i = catalog::Find(l.item); i && i->sold) all.push_back({ i, l.n }); else cart.Set(l.item, 0);      // its mod is gone
+    if (all.empty()) { Note("Your cart is empty. Open a shop and press \"Add to cart\" on what you need. All of it is ordered together."); ui::Gap(); if (Button("To the shops", true)) browser::Go("diggle.dirt"); return; }
+    for (const fleet::Want& l : all) {
+        const catalog::Item& i = *l.item; ImGui::PushID(i.id.c_str()); const Cents each = host::Cost(i.id); ui::Ware("##w", i.id, (int)i.sort, i.title, Dollars(each) + " each" + (i.kg > 0 ? ", " + Weight(i.kg) : ""), Dollars(each * l.n), std::to_string(l.n) + " x", false);
+        int n = l.n; Amount(&n, 0); pages::Next(); if (Button("Take it out")) n = 0; if (n != l.n) { cart.Set(i.id, n); ui::Unsure(); } ui::Gap(4); ImGui::PopID();
+    }
+    ui::Rule(); const fleet::Sum s = fleet::Add(all); Row(Things(s.things), Dollars(s.goods)); if (w.site && s.freight) Row("Delivery to this map", Dollars(s.freight)); if (s.kg > 0) Row("Weight", Weight(s.kg));
+    Row("Together", Dollars(s.goods + (w.site ? s.freight : 0)), s.goods + (w.site ? s.freight : 0) > host::Company().Money() ? paper::kRed : paper::kInk); ui::Gap(); bool go = false, bring = false;
+    if (w.site) { if (const std::string no = fleet::Refuse(w.site, all, true); !no.empty()) Note("Not to this map: " + no + ".", paper::kRed); else { if (Button("Order all of it, bring it here", true)) go = bring = true; pages::Next(); } } else if (s.pieces) Note("You can order goods when you are on the map where you need them.");
+    if (!s.pieces) { if (const std::string no = fleet::Refuse(w.site, all, false); !no.empty()) { if (!w.site) Note("You cannot have it now: " + no + ".", paper::kRed); } else if (Button("Order all of it, to the depot", !w.site)) go = true; pages::Next(); }
+    if (ui::Sure("empty", "Empty the cart", "Sure? Empty it")) { cart = {}; return; }
+    ui::Gap(); if (w.site) Note(!api::Carried() ? "All of it is set down near you, one thing after the other." : "All of it comes on one truck. Machines that can drive in come by themselves.");
+    if (!go) return; std::string why; int n = fleet::Order(w.site, all, bring, &why), left = n; pages::Say(why.empty() ? Things(n) + (bring ? n == 1 ? " is on its way" : " are on their way" : n == 1 ? " waits at the depot" : " wait at the depot") : (n ? Things(n) + " went through, then: " : "") + why);
+    for (const fleet::Want& l : all) { const int k = std::min(left, l.n); left -= k; cart.Set(l.item->id, l.n - k); }      // what did not go through stays in
+}
+
 struct Order { const catalog::Item* item = nullptr; bool hire = false, bring = false; fleet::Deal deal; };
 static void Buttons(const Where& w, const catalog::Item& i, bool hire, const fleet::Deal& deal, Order* o) {
     const Cents freight = w.site && !host::AtHome() ? catalog::Freight(i) : 0; if (freight) Row("Delivery to this map", Dollars(freight));
+    if (!hire && deal.price < 0) ToCart(i);
     const std::string word = hire ? "Hire it" : i.sort == catalog::Sort::piece ? "Order" : "Buy it";
     if (const std::string no = fleet::Refuse(w.site, i, hire, false, deal); !no.empty()) { Note("You cannot have it now: " + no + ".", paper::kRed); return; }
-    if (i.sort == catalog::Sort::piece) { if (!w.site) Note("You can order it when you are on the map where you need it."); else if (Button("Order one, bring it here", true)) *o = { &i, false, true, deal }; return; }
-    if (w.site) { if (const std::string far_ = fleet::Refuse(w.site, i, hire, true, deal); !far_.empty()) Note("Not to this map: " + far_ + ".", paper::kRed); else { if (Button(word + ", bring it here", true)) *o = { &i, hire, true, deal }; pages::Next(); } }
+    if (i.sort == catalog::Sort::piece) { if (!w.site) Note("You can order it when you are on the map where you need it."); else if (Button("Order one now, bring it here")) *o = { &i, false, true, deal }; return; }
+    if (w.site) { if (const std::string far_ = fleet::Refuse(w.site, i, hire, true, deal); !far_.empty()) Note("Not to this map: " + far_ + ".", paper::kRed); else { if (Button(word + ", bring it here", hire || deal.price >= 0)) *o = { &i, hire, true, deal }; pages::Next(); } }
     if (Button(word + ", to the depot", !w.site)) *o = { &i, hire, false, deal };
 }
 static void Place(const Where& w, const Order& o) {
@@ -165,13 +201,18 @@ static void Finance() {
 }
 
 // ---- work
-static void Goals(const Contract& k) { for (const Goal& g : k.goals) { const std::string& t = g.text; if (k.stage == Stage::active) Row((g.Met() ? "+ " : "- ") + t, (g.have < 0 ? std::string("not counted yet") : Count(g.have)) + (g.most ? ", at most " : " of ") + Count(g.need)); else Row(t, (g.most ? "at most " : "") + Count(g.need)); } }
+static void Goals(const Contract& k) { for (const Goal& g : k.goals) { if (k.stage == Stage::active) Row((g.Met() ? "+ " : "- ") + Named(g), Reached(g)); else if (const std::string n = Asked(g); !n.empty()) Row(Named(g), n); else Note("- " + Plain(g)); } }
+static void Order(const Contract& k) {                            // a client for loads: paid as they come
+    const economy::Good* g = host::Company().market.Find(k.wants); Row("For each " + (g ? g->one : std::string("t")), economy::EachText(k.each)); Row("For all of it", Dollars(k.pays)); if (k.got) Row("Paid so far", Dollars(k.got)); Row("Reputation if done in time", "+" + Count(k.reputation));
+    if (k.stage == Stage::offered && k.closes > 0) Row("The offer stands for", Hours(std::max(0., k.closes - host::Company().hour))); std::string on; if (g) for (const auto& [map, t] : g->maps) on += (on.empty() ? "" : ", ") + host::MapName(map); if (!on.empty()) Row("It lies on", on);
+    Note("Each load is paid when the truck leaves it at the edge of a map. The hours count wherever you work.");
+}
 static void Bids(const Where& w, const std::string& path) {
     economy::Company& c = host::Company(); std::string accept, finish, quit, bid, why; Cents price = 0; static std::map<std::string, float> at; int shown = 0; auto In = [&](Stage s) { return path == "offers" ? s == Stage::offered : path == "underway" ? s == Stage::active : path == "done" ? s == Stage::done || s == Stage::failed || s == Stage::lost : s == Stage::tender; };
     if (path.empty()) Note("Name your price. The client compares the prices and the reputation of all who bid."); if (path == "underway" || path == "offers") Note(std::to_string(c.Working()) + " of " + std::to_string(c.Jobs()) + " contracts under way. A larger office at your headquarters lets you take more.");
     std::vector<const Contract*> all; for (const Contract& k : c.Contracts()) if (In(k.stage)) all.push_back(&k); if (path == "done") std::reverse(all.begin(), all.end()); std::stable_sort(all.begin(), all.end(), [](const Contract* a, const Contract* b) { return (a->map == host::Map()) > (b->map == host::Map()); }); std::stable_sort(all.begin(), all.end(), [&](const Contract* a, const Contract* b) { return c.Lacks(*a).empty() > c.Lacks(*b).empty(); });      // what cannot be signed without another mod, last
     if (ImGui::BeginChild("##jobs")) for (const Contract* one : all) {
-        const Contract& k = *one; shown++; ImGui::PushID(k.id.c_str()); { ui::Card card("##job"); ui::Text(ui::Head(), paper::kSection * 1.1f, k.name); Dim(k.client + ", at " + host::MapName(k.map) + (k.map == host::Map() ? ", where you are" : ""));
+        const Contract& k = *one; shown++; ImGui::PushID(k.id.c_str()); { ui::Card card("##job"); ui::Text(ui::Head(), paper::kSection * 1.1f, k.name); Dim(k.Supply() ? k.client + ", by truck from any map" : k.client + ", at " + host::MapName(k.map) + (k.map == host::Map() ? ", where you are" : ""));
         if (k.stage == Stage::tender || k.stage == Stage::offered || k.stage == Stage::active) {
             if (!k.text.empty()) Note(k.text); Goals(k); if (k.hours > 0) Row("Time", (k.stage == Stage::active ? Hours(k.worked) + " of " : "") + Hours(k.hours) + (k.late ? ", then -" + Dollars(k.late) + "/h" : ""));
         }
@@ -184,18 +225,18 @@ static void Bids(const Where& w, const std::string& path) {
                 float& f = at[k.id]; if (!f) f = k.bid ? (float)std::clamp(((double)k.bid / (double)k.budget - .4) / .7, .01, 1.0) : .7f; const Cents mine = Round((double)k.budget * (.4 + .7 * f), 5000); ui::Slide("##bid", "Your price", &f, Dollars(mine));
                 if (k.bid) { ui::Tag("Your bid: " + Dollars(k.bid)); Note("They decide within a quarter of an hour of work, on any map. You can still change it."); if (mine != k.bid && Button("Change it to " + Dollars(mine))) bid = k.id, price = mine; } else if (Button("Send the bid", true)) bid = k.id, price = mine;
             }
-        } else if (k.stage == Stage::offered || k.stage == Stage::active) { if (k.advance) Row("Paid when you sign", Dollars(k.advance)); Row("Paid when it is done", Dollars(k.pays)); }
+        } else if (k.Supply() && (k.stage == Stage::offered || k.stage == Stage::active)) Order(k); else if (k.stage == Stage::offered || k.stage == Stage::active) { if (k.advance) Row("Paid when you sign", Dollars(k.advance)); Row("Paid when it is done", Dollars(k.pays)); }
         if (k.stage == Stage::offered) { if (!k.winner.empty()) Note("You won this job. Sign it when you are ready."); if (c.reputation < k.needs) Dim("You need a reputation of " + Count(k.needs), paper::kRed); else if (const std::string no = c.Lacks(k); !no.empty()) Dim("It needs " + no, paper::kRed); else if (Button("Sign the contract", true)) accept = k.id; }
         if (k.stage == Stage::active) {
             if (const std::string no = c.Lacks(k); !no.empty()) Dim("It needs " + no + ". Without it the work cannot be counted", paper::kRed);
-            if (w.rows || k.map != host::Map()) { pages::Visit(w, k.map, "Go to the site"); pages::Next(); } else if (k.Ready() && Button("Hand it over", true)) finish = k.id;
-            if ((w.rows || k.map == host::Map()) && !k.Ready() && ui::Sure(k.id, "Give it up", "Sure? You pay back what you got for signing")) quit = k.id;
+            if (k.Supply()) { if (ui::Sure(k.id, "Give it up", "Sure? What you brought is paid, but it costs you reputation")) quit = k.id; } else if (w.rows || k.map != host::Map()) { pages::Visit(w, k.map, "Go to the site"); pages::Next(); } else if (k.Ready() && Button("Hand it over", true)) finish = k.id;
+            if (!k.Supply() && (w.rows || k.map == host::Map()) && !k.Ready() && ui::Sure(k.id, "Give it up", "Sure? You pay back what you got for signing")) quit = k.id;
         }
-        if (k.stage == Stage::done) Dim("Done, for " + Dollars(k.pays - k.Off() + k.advance) + (k.Off() ? ". It was late: " + Dollars(k.Off()) + " less" : "")); if (k.stage == Stage::failed) Dim("Given up", paper::kRed); if (k.stage == Stage::lost) Dim(k.winner.empty() ? "Your price was too high: " + Dollars(k.bid) : k.winner + " got it. You asked " + Dollars(k.bid), paper::kRed);
+        if (k.stage == Stage::done && k.Supply()) Dim("All of it delivered, for " + Dollars(k.got)); else if (k.stage == Stage::done) Dim("Done, for " + Dollars(k.pays - k.Off() + k.advance) + (k.Off() ? ". It was late: " + Dollars(k.Off()) + " less" : "")); if (k.stage == Stage::failed) Dim("Given up", paper::kRed); if (k.stage == Stage::lost) Dim(k.winner.empty() ? "Your price was too high: " + Dollars(k.bid) : k.winner + " got it. You asked " + Dollars(k.bid), paper::kRed);
         } ImGui::PopID(); ui::Gap(2);
     }
     const auto& kinds = host::Web().jobs; const bool any_kind = std::any_of(kinds.begin(), kinds.end(), [&](const JobKind& j) { Contract x; x.mods = j.mods; for (const JobGoal& g : j.goals) x.goals.push_back({ g.metric, g.text }); return c.Lacks(x).empty(); });
-    if (!shown) Note(path == "offers" ? "Nothing to sign. Win a bid first." : path == "underway" ? "No work under way." : path == "done" ? "Nothing yet." : any_kind ? "No jobs are out for bids now. New ones come in as you work." : "There are no jobs here yet. Jobs come with other mods, such as Power and Concrete & Asphalt. The map's own jobs pay the company too."); ImGui::EndChild();
+    if (!shown) Note(path == "offers" ? "Nothing to sign. Win a bid first. Clients who want loads of material come up here as well." : path == "underway" ? "No work under way." : path == "done" ? "Nothing yet." : any_kind ? "No jobs are out for bids now. New ones come in as you work." : "There are no jobs here yet. Jobs come with other mods, such as Power and Concrete & Asphalt. The map's own jobs pay the company too."); ImGui::EndChild();
     if (!accept.empty()) { if (c.Accept(accept, &why)) { host::Changed(); browser::Go("bidboard.dirt/underway"); } else pages::Say(why); }       // only now: these change the list
     if (!finish.empty()) { if (c.Finish(finish, &why)) { host::Changed(); pages::Say("Handed over. You have been paid. Office, Overview: pack up what goes home"); } else pages::Say(why); }
     if (!quit.empty() && c.GiveUp(quit)) host::Changed();
@@ -203,12 +244,12 @@ static void Bids(const Where& w, const std::string& path) {
 }
 
 std::vector<std::pair<std::string, std::string>> Parts(const Site& s) {
-    if (s.kind != "bids") return {}; int n[6] = {}; for (const Contract& c : host::Company().Contracts()) n[(int)c.stage] += c.stage != Stage::offered || host::Company().Lacks(c).empty();      // those that cannot be signed are listed, not counted
+    if (s.kind == "land") return estate::Parts(); if (s.kind == "loose") return { { "", "We sell" }, { "buy", "We buy" } }; if (s.kind != "bids") return {}; int n[6] = {}; for (const Contract& c : host::Company().Contracts()) n[(int)c.stage] += c.stage != Stage::offered || host::Company().Lacks(c).empty();      // those that cannot be signed are listed, not counted
     auto With = [](const char* t, int k) { return k ? std::string(t) + " (" + std::to_string(k) + ")" : std::string(t); };
     return { { "", With("Open for bids", n[(int)Stage::tender]) }, { "offers", With("To sign", n[(int)Stage::offered]) }, { "underway", With("Under way", n[(int)Stage::active]) }, { "done", "Finished" } };
 }
 void Draw(const Where& w, const Site& s, const std::string& path) {
-    if (s.kind == "shop" || s.kind == "rental") Shop(w, s, path); else if (s.kind == "used") UsedLot(w, s); else if (s.kind == "bank") { if (ImGui::BeginChild("##bank")) Bank(s); ImGui::EndChild(); } else if (s.kind == "bids") Bids(w, path); else if (s.kind == "loose") Yard(w); else if (s.kind == "finance") Finance(); else Note(s.text, paper::kInk);
+    if (s.kind == "shop" || s.kind == "rental") Shop(w, s, path); else if (s.kind == "used") UsedLot(w, s); else if (s.kind == "bank") { if (ImGui::BeginChild("##bank")) Bank(s); ImGui::EndChild(); } else if (s.kind == "bids") Bids(w, path); else if (s.kind == "loose") { if (path == "buy") sell::Prices(); else Yard(w); } else if (s.kind == "finance") Finance(); else if (s.kind == "land") estate::Page(w, path); else Note(s.text, paper::kInk);
 }
 
 // ---- the first page
@@ -219,6 +260,7 @@ static void Todo(const Where& w) {                                // what a new 
     for (const Loan& l : c.Loans()) if (l.missed) { Step("A loan payment is late. Pay it, or the bank takes one of your machines.", "Your loans", money.c_str()); return; }
     if (on && on->Ready()) Step("The work for " + on->client + " is done. Hand it over and get paid.", "Your contracts", "bidboard.dirt/underway");
     else if (on && c.Fleet().empty()) Step("You have work but no machines. Hire what you need by the hour, or buy it.", "Hire machines", hire.c_str());
+    else if (on && on->Supply()) Step("Under way: " + on->name + " for " + on->client + ". Load a truck with it and drive slowly to the edge of the map.", "Your contract", "bidboard.dirt/underway");
     else if (on) Step("Under way: " + on->name + " at " + host::MapName(on->map) + (w.rows ? ". Go to that map to work on it." : on->map == host::Map() ? ", the map you are on. The contract says what is still missing." : ". It is on another map: leave this one and go there from the start screen."), "Your contract", "bidboard.dirt/underway");
     else if (offered) Step("There is a contract waiting for your signature.", "Sign it", "bidboard.dirt/offers");
     else if (asked) Step(w.site ? "Your bid is in. They answer within a quarter of an hour of work, about a minute and a half." : "Your bid is in. They answer once you have worked a little: go to a map, your home for one.", w.rows ? "Your maps" : nullptr, "office/maps");
@@ -253,7 +295,7 @@ void Start(const Where& w, const std::string& search) {
         if (!n && !m) Note("Nothing found for \"" + search + "\"."); return;
     }
     Todo(w); ui::Gap(2); const auto Is = [](const Site& s, std::initializer_list<const char*> kinds) { return std::any_of(kinds.begin(), kinds.end(), [&](const char* q) { return s.kind == q; }); };
-    Tiles("Shops and hire", [&](const Site& s) { return Is(s, { "shop", "used", "rental", "loose" }); }); Tiles("Work", [&](const Site& s) { return Is(s, { "bids" }); }); Tiles("Money", [&](const Site& s) { return Is(s, { "finance" }); }); Tiles("More", [&](const Site& s) { return Is(s, { "page", "own" }); });
+    Tiles("Shops and hire", [&](const Site& s) { return Is(s, { "shop", "used", "rental", "loose" }); }); Tiles("Work", [&](const Site& s) { return Is(s, { "bids" }); }); Tiles("Money and land", [&](const Site& s) { return Is(s, { "finance", "land" }); }); Tiles("More", [&](const Site& s) { return Is(s, { "page", "own" }); });
     ui::Sub("Lately"); const auto& l = host::Company().Ledger(); for (size_t i = l.size(), m = 0; i-- > 0 && m < 5; m++) Row(l[i].why, (l[i].amount > 0 ? "+" : "") + Dollars(l[i].amount), l[i].amount < 0 ? paper::kRed : paper::kInk);
 }
 }

@@ -24,6 +24,7 @@ void Go(const std::string& to) {
     if (n != "office" && n != HOME_SITE && !host::Web().Find(n) && std::none_of(owned.begin(), owned.end(), [&](const Own& o) { return o.address == n; })) { if (host::Web().Find(n + ".dirt")) a = n + ".dirt" + a.substr(n.size()); else a = std::string(HOME_SITE) + "/" + ui::Trim(to.c_str()); }       // words are searched for
     sites::Clear(); if (a == past[here]) { top = true; return; } past.resize(here + 1); past.push_back(a); if (past.size() > 40) past.erase(past.begin()); here = past.size() - 1; top = true; pages::Unfold();
 }
+const std::string& Here() { return past[here]; }
 void Fresh() { past = { HOME_SITE }; here = 0; top = true; pages::Unfold(); }
 void Init(const MLApi* a, const char* mod) { ml = a; MOD = mod; }
 int Site(const EconomySite* s) {
@@ -66,13 +67,14 @@ static economy::Site StartSite() { economy::Site s; s.address = HOME_SITE; s.tit
 
 // ---- the window's own parts
 constexpr ImU32 FRAME = IM_COL32(52, 48, 43, 255), BAR = IM_COL32(74, 69, 62, 255), FIELD = IM_COL32(38, 35, 31, 255), PALE = IM_COL32(236, 229, 214, 255), DULL = IM_COL32(168, 159, 143, 255);
-enum Sign { BACK, FORTH, HOME, STAR, CROSS, BELL };
+enum Sign { BACK, FORTH, HOME, STAR, CROSS, BELL, CART };
 static bool Icon(const char* id, Sign what, bool on, bool lit = false) {
     const float k = paper::S(), z = 28 * k; const ImVec2 p = ImGui::GetCursorScreenPos(), m(p.x + z / 2, p.y + z / 2); const bool hit = ImGui::InvisibleButton(id, ImVec2(z, z)) && on, over = ImGui::IsItemHovered() && on; ImDrawList* dl = ImGui::GetWindowDrawList();
     if (over) dl->AddRectFilled(p, ImVec2(p.x + z, p.y + z), paper::Col(PALE, .14f), 5 * k); const ImU32 c = lit ? IM_COL32(242, 178, 27, 255) : what == CROSS && over ? IM_COL32(240, 110, 90, 255) : on ? PALE : paper::Col(PALE, .25f); const float t = 2.4f * k;
     if (what == BACK || what == FORTH) { const float s = what == BACK ? 1.f : -1.f; dl->AddLine(ImVec2(m.x - 6 * k * s, m.y), ImVec2(m.x + 7 * k * s, m.y), c, t); dl->AddLine(ImVec2(m.x - 7 * k * s, m.y), ImVec2(m.x - 1 * k * s, m.y - 6 * k), c, t); dl->AddLine(ImVec2(m.x - 7 * k * s, m.y), ImVec2(m.x - 1 * k * s, m.y + 6 * k), c, t); }
     if (what == HOME) { dl->AddTriangleFilled(ImVec2(m.x - 9 * k, m.y), ImVec2(m.x, m.y - 9 * k), ImVec2(m.x + 9 * k, m.y), c); dl->AddRectFilled(ImVec2(m.x - 6 * k, m.y), ImVec2(m.x + 6 * k, m.y + 8 * k), c); }
     if (what == BELL) { dl->PathArcTo(ImVec2(m.x, m.y - 1 * k), 6 * k, 3.14159f, 6.28318f); dl->PathLineTo(ImVec2(m.x + 8.5f * k, m.y + 6 * k)); dl->PathLineTo(ImVec2(m.x - 8.5f * k, m.y + 6 * k)); dl->PathFillConvex(c); dl->AddCircleFilled(ImVec2(m.x, m.y + 8 * k), 2.2f * k, c); }
+    if (what == CART) { const ImVec2 q[] = { { m.x - 10 * k, m.y - 7 * k }, { m.x - 6.5f * k, m.y - 7 * k }, { m.x - 4 * k, m.y + 4 * k }, { m.x + 7 * k, m.y + 4 * k } }; dl->AddPolyline(q, 4, c, 0, 2 * k); dl->AddQuadFilled(ImVec2(m.x - 5.5f * k, m.y - 4.5f * k), ImVec2(m.x + 10 * k, m.y - 4.5f * k), ImVec2(m.x + 7.5f * k, m.y + 2 * k), ImVec2(m.x - 4 * k, m.y + 2 * k), c); dl->AddCircleFilled(ImVec2(m.x - 2 * k, m.y + 8 * k), 2 * k, c); dl->AddCircleFilled(ImVec2(m.x + 5.5f * k, m.y + 8 * k), 2 * k, c); }
     if (what == STAR) { ImVec2 q[10]; for (int i = 0; i < 10; i++) { const float a = -1.5708f + (float)i * .628319f, r = (i % 2 ? 4 : 9) * k; q[i] = ImVec2(m.x + std::cos(a) * r, m.y + std::sin(a) * r); } if (lit) dl->AddConcavePolyFilled(q, 10, c); else dl->AddPolyline(q, 10, c, ImDrawFlags_Closed, 1.5f * k); }
     if (what == CROSS) { dl->AddLine(ImVec2(m.x - 6 * k, m.y - 6 * k), ImVec2(m.x + 6 * k, m.y + 6 * k), c, t); dl->AddLine(ImVec2(m.x + 6 * k, m.y - 6 * k), ImVec2(m.x - 6 * k, m.y + 6 * k), c, t); }
     return hit;
@@ -91,9 +93,12 @@ static void Banner(const economy::Site& s, const std::vector<std::pair<std::stri
 }
 
 // ---- what a code mod draws with
+static std::string Str(const char* t) { return t ? t : ""; }
 static const EconomyPage PAGE = { nullptr, 0, 0,
     [](const char* t) { ui::Sub(t); }, [](const char* t) { ui::Note(t, paper::kInk); }, [](const char* l, const char* r) { ui::Row(l, r); }, [](const char* t, int strong) -> int { return ui::Button(t, strong != 0); }, [] { pages::Next(); }, [](const char* id, const char* label, float* v, const char* value) -> int { return ui::Slide(id, label, v, value); },
-    [](const char* id, char* t, int n, const char* hint) -> int { return n > 0 && ui::Field(id, t, (size_t)n, hint); }, [](const char* a) { Go(a); }, [](const char* t) { pages::Say(t); } };
+    [](const char* id, char* t, int n, const char* hint) -> int { return n > 0 && ui::Field(id, t, (size_t)n, hint); }, [](const char* a) { Go(a); }, [](const char* t) { pages::Say(t); },
+    [](const char* id, const char* from, const char* subject, const char* small, const char* when, int fresh) -> int { return ui::Mail(id, Str(from), Str(subject), Str(small), Str(when), fresh != 0); },
+    [](const char* from, const char* address, const char* to, const char* subject, const char* when) { ui::Letter(Str(from), Str(address), Str(to), Str(subject), Str(when)); } };
 static double down = 0;
 static bool Safely(const EconomySite& f, uintptr_t site, const EconomyPage* p) { __try { f.draw(site, p); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 static void DrawOwn(Own& o, const Where& w, const std::string& path) {
@@ -112,12 +117,17 @@ bool Frame(const Where& w, const char* close) {
     const std::string at = past[here], name = Name(at); std::string path = Path(at); const economy::Site* found = host::Web().Find(name); Own* own = nullptr; for (Own& o : owned) if (o.address == name) own = &o; const economy::Site s = name == "office" ? Office() : own ? own->look : found && found->kind != "own" ? *found : StartSite();
     // the frame: a tab, the company's money, a cross; then the bar with the address; then bookmarks
     dl->PushClipRectFullScreen(); for (int i = 3; i >= 1; i--) dl->AddRectFilled(ImVec2(a.x - i + 3, a.y - i + 5), ImVec2(b.x + i + 3, b.y + i + 5), IM_COL32(0, 0, 0, 24), 8 * k); dl->AddRectFilled(a, b, FRAME, 7 * k); dl->PopClipRect();
-    const float edge = 7 * k, r1 = 34 * k, r2 = 40 * k, r3 = 29 * k; const ui::Look look = name == "office" ? [] { ui::Look l; l.page = paper::kPaperTop; return l; }() : LookOf(s); const ImVec2 tab(a.x + 12 * k, a.y + 6 * k), tab2(std::min(tab.x + 250 * k, b.x - 330 * k), a.y + r1);
+    const float edge = 7 * k, r1 = 34 * k, r2 = 40 * k, r3 = 29 * k; const ui::Look look = name == "office" ? [] { ui::Look l; l.page = paper::kPaperTop; return l; }() : LookOf(s); const ImVec2 tab(a.x + 12 * k, a.y + 6 * k), tab2(std::min(tab.x + 250 * k, b.x - 368 * k), a.y + r1);
     dl->AddRectFilled(tab, tab2, BAR, 7 * k, ImDrawFlags_RoundCornersTop); dl->AddRectFilled(ImVec2(tab.x + 10 * k, tab.y + 8 * k), ImVec2(tab.x + 23 * k, tab.y + 21 * k), look.head, 3 * k); dl->PushClipRect(tab, ImVec2(tab2.x - 8 * k, tab2.y), true); { paper::Font f(paper::fBold, paper::kCaps); dl->AddText(ImVec2(tab.x + 31 * k, tab.y + 6 * k), PALE, s.title.c_str()); } dl->PopClipRect();
-    { paper::Font f(paper::fMonoBold, paper::kMono * 1.05f); const std::string m = Dollars(c.Money()); const ImVec2 t = ImGui::CalcTextSize(m.c_str()); const float x = b.x - 84 * k - t.x; dl->AddText(ImVec2(x, a.y + 9 * k), c.Money() < 0 ? IM_COL32(255, 122, 104, 255) : IM_COL32(178, 214, 140, 255), m.c_str()); paper::Font g(paper::fLabel, paper::kSmall); const ImVec2 q = ImGui::CalcTextSize(c.name.c_str()); if (x - q.x - 12 * k > tab2.x + 8 * k) dl->AddText(ImVec2(x - q.x - 12 * k, a.y + 11 * k), DULL, c.name.c_str()); }
-    bool bell = false; if (c.Founded()) {                         // the notifications: with how many are new
+    { paper::Font f(paper::fMonoBold, paper::kMono * 1.05f); const std::string m = Dollars(c.Money()); const ImVec2 t = ImGui::CalcTextSize(m.c_str()); const float x = b.x - 122 * k - t.x; dl->AddText(ImVec2(x, a.y + 9 * k), c.Money() < 0 ? IM_COL32(255, 122, 104, 255) : IM_COL32(178, 214, 140, 255), m.c_str()); paper::Font g(paper::fLabel, paper::kSmall); const ImVec2 q = ImGui::CalcTextSize(c.name.c_str()); if (x - q.x - 12 * k > tab2.x + 8 * k) dl->AddText(ImVec2(x - q.x - 12 * k, a.y + 11 * k), DULL, c.name.c_str()); }
+    bool bell = false, cart = false; const auto Many = [&](int n, float x) {        // a number at the corner of a sign
+        paper::Font f(paper::fBold, paper::kSmall * .8f); const std::string t = n > 99 ? "99+" : std::to_string(n); const ImVec2 q = ImGui::CalcTextSize(t.c_str()); const float r = std::max(q.x / 2 + 3.5f * k, 7.5f * k); const ImVec2 o(x, a.y + 11 * k);
+        dl->AddRectFilled(ImVec2(o.x - r, o.y - 7.5f * k), ImVec2(o.x + r, o.y + 7.5f * k), IM_COL32(196, 58, 40, 255), 7.5f * k); dl->AddText(ImVec2(o.x - q.x / 2, o.y - q.y / 2), IM_COL32_WHITE, t.c_str()); };
+    if (c.Founded()) {                                            // the shopping cart: with how much is in it
+        const int in = sites::Carted(); ImGui::SetCursorScreenPos(ImVec2(b.x - 110 * k, a.y + 4 * k)); cart = Icon("##cart", CART, true, in > 0); if (ImGui::IsItemHovered()) { paper::Font f(paper::fLabel, paper::kSmall); ImGui::SetTooltip(in ? "Cart: %d" : "Cart: empty", in); } if (in) Many(in, b.x - 87 * k); }
+    if (c.Founded()) {                         // the notifications: with how many are new
         const int fresh = c.Unread(); ImGui::SetCursorScreenPos(ImVec2(b.x - 72 * k, a.y + 4 * k)); bell = Icon("##bell", BELL, true, fresh > 0); if (ImGui::IsItemHovered()) { paper::Font f(paper::fLabel, paper::kSmall); ImGui::SetTooltip(fresh ? "Notifications: %d new" : "Notifications", fresh); }
-        if (fresh) { paper::Font f(paper::fBold, paper::kSmall * .8f); const std::string t = fresh > 99 ? "99+" : std::to_string(fresh); const ImVec2 q = ImGui::CalcTextSize(t.c_str()); const float r = std::max(q.x / 2 + 3.5f * k, 7.5f * k); const ImVec2 o(b.x - 49 * k, a.y + 11 * k); dl->AddRectFilled(ImVec2(o.x - r, o.y - 7.5f * k), ImVec2(o.x + r, o.y + 7.5f * k), IM_COL32(196, 58, 40, 255), 7.5f * k); dl->AddText(ImVec2(o.x - q.x / 2, o.y - q.y / 2), IM_COL32_WHITE, t.c_str()); } }
+        if (fresh) Many(fresh, b.x - 49 * k); }
     ImGui::SetCursorScreenPos(ImVec2(b.x - 38 * k, a.y + 4 * k)); shut = Icon("##shut", CROSS, true); if (close && ImGui::IsItemHovered()) { paper::Font f(paper::fLabel, paper::kSmall); ImGui::SetTooltip("%s", close); }
     dl->AddRectFilled(ImVec2(a.x, a.y + r1), ImVec2(b.x, a.y + r1 + r2 + r3), BAR); ImGui::SetCursorScreenPos(ImVec2(a.x + 10 * k, a.y + r1 + 6 * k));
     const size_t was = here; size_t to = here; if (Icon("##back", BACK, here > 0)) to = here - 1; ImGui::SameLine(0, 2 * k); if (Icon("##forth", FORTH, here + 1 < past.size())) to = here + 1; ImGui::SameLine(0, 2 * k); const bool start = Icon("##home", HOME, true); ImGui::SameLine(0, 8 * k);
@@ -140,6 +150,6 @@ bool Frame(const Where& w, const char* close) {
             up->AddRectFilled(ImVec2(x, y), ImVec2(x + wide, y + 38 * k), IM_COL32(38, 35, 31, 240), 8 * k); up->PushClipRect(ImVec2(x, y), ImVec2(x + wide - 8 * k, y + 38 * k), true); up->AddText(ImVec2(x + 22 * k, y + std::floor((38 * k - q.y) / 2)), PALE, t.c_str()); up->PopClipRect();
         } ImGui::EndChild();
     }
-    if (to != was) { here = to; top = true; pages::Unfold(); pages::Hush(); } if (start) { pages::Hush(); Go(HOME_SITE); } if (bell) { pages::Hush(); Go("office/messages"); } if (!mark.empty()) { pages::Hush(); Go(mark); } if (enter) { const std::string t = typed; typing = false; Go(t); } return shut;
+    if (to != was) { here = to; top = true; pages::Unfold(); pages::Hush(); } if (start) { pages::Hush(); Go(HOME_SITE); } if (bell) { pages::Hush(); Go("office/messages"); } if (cart) { pages::Hush(); Go("office/cart"); } if (!mark.empty()) { pages::Hush(); Go(mark); } if (enter) { const std::string t = typed; typing = false; Go(t); } return shut;
 }
 }

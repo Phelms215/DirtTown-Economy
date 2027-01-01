@@ -21,6 +21,7 @@ void Draw(uintptr_t site, int model, const Pose& at);            // only from on
 bool Look(uintptr_t site, float* heading, float* yaw, float* pitch);        // false: not on foot
 float Ground(uintptr_t site, float x, float z);
 bool Inside(uintptr_t site, float x, float z);                     // the part of the map that has ground to stand on
+bool Extents(uintptr_t site, double e[4]);                        // what the ground lies within: x and z from, x and z to. False: it cannot be read
 size_t Machines(uintptr_t site);
 uintptr_t Machine(uintptr_t site, size_t i);
 bool Name(uintptr_t machine, char* out, int n);
@@ -32,6 +33,7 @@ int Make(uintptr_t site, const char* item);                      // the player's
 bool Put(uintptr_t site, int machine, float x, float y, float z, float yaw);
 bool SendBack(uintptr_t site, int machine, char* why, int n);
 std::string Holds(uintptr_t site, int machine);                   // the name of what is mounted on it, "" for nothing
+int Mounted(uintptr_t site, uintptr_t machine, uintptr_t out[16]);       // what is on it
 int Vehicles(uintptr_t site);                                    // how many count towards the site's 20
 struct Listed { std::string name, title; int type; };              // type: 0x100 a vehicle, 0x101 an attachment or a thing, 0x102 a trailer, 0x103 a pipe
 std::vector<Listed> Catalog();                                   // all the game can make
@@ -45,6 +47,13 @@ std::string MaterialName(uintptr_t site, int number);
 int Material(uintptr_t site, const char* name);                  // its number on this map, or -1
 double Weight(uintptr_t site, int material);                      // kg in a m3 as it lies on the ground, 0 when unknown
 double Worth(uintptr_t site, int material);                       // dollars the game's selling points give for a m3, 0 when unknown
+double Loose(uintptr_t site, int material);                       // kg in a m3 as it lies in a bed: what the game's selling points weigh by
+double TonPrice(uintptr_t site, int material);                    // dollars they give for a t
+size_t Materials(uintptr_t site);                                 // how many this map knows
+// rocks in a bed. Counted as the game does it: all that is over its floor, up to a little over its sides
+struct Rubble { int material = -1; double m3 = 0; float half[3] = {}; };
+bool StoneOf(uintptr_t site, size_t rock, Rubble* out);
+bool InBed(uintptr_t site, size_t bed, const double at[3], float half);      // half: the largest half size of what lies there
 // the ground, cell by cell
 float CellSize(uintptr_t site);                                   // 0: it cannot be read here
 bool Cell(uintptr_t site, double x, double z, economy::Sheet out[4], float* base);
@@ -61,6 +70,10 @@ economy::Task TaskOf(uintptr_t site, size_t i);
 bool Pause(bool on);                                             // while on, none of them is looked at, paid for or listed on the screen. False: it cannot be done here
 bool ListShown();                                                // the player wants the list of jobs on the screen
 bool CanLeave();
+bool CanGetOut();                                                 // the player can be made to climb out of the machine they sit in
+bool GetOut(uintptr_t site);                                      // asks for it. Whether they are out shows in the next ticks
+bool Going(uintptr_t site);                                        // Leave was asked for, and the map is about to close
+bool LookAt(uintptr_t site, float yaw);                           // who is on foot looks that way, level. false: not on foot
 void Leave(uintptr_t site);                                      // back to the start screen, as by the Escape menu: the game saves first
 // an item's picture, the one the game's own store shows
 void Renderer(uintptr_t r);                                        // the start screen is given it as well

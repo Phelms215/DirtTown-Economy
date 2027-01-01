@@ -33,6 +33,11 @@ forks = 5000
 jib = 4500
 flatrack = 5000
 tipper = 14000
+# things from the Workshop, where a guess by weight is far off. Who does not have them sees nothing of this
+tower_crane = 400000
+site_office = 28000
+sorting_plant = 450000
+bc_e245_marteau = 24000
 
 [goods]
 pipe = 2000
@@ -40,6 +45,20 @@ pipe_small = 1000
 hand_tools_shovel = 45
 hand_tools_wheelbarrow = 160
 hand_tools_chainsaw = 520
+# pipes from the Workshop
+cp_iron300_3m = 650
+cp_iron300_5m = 1080
+cp_iron300_bend45 = 450
+cp_steel1000_3m = 650
+cp_steel1000_6m = 1300
+cp_steel1000_bend45 = 700
+cp_steel1000_in = 650
+cp_steel1000_out = 450
+cp_steel1500_3m = 1400
+cp_steel1500_6m = 2800
+cp_steel1500_bend45 = 1700
+cp_steel1500_in = 1500
+cp_steel1500_out = 1100
 
 [about]
 excavator = "Digs trenches, pits and slopes, and loads haulers. It takes different buckets and tools."
@@ -78,6 +97,23 @@ pipe_small = "A pipe for a ditch or a narrow creek. Lay it in, cover it, and dri
 hand_tools_shovel = "Digs and throws the ground by hand, and smooths it. For corners no machine gets to."
 hand_tools_wheelbarrow = "Holds 0.12 m3 of one material. Push it by hand and tip it out where you need it."
 hand_tools_chainsaw = "Fells trees, cuts logs to length, takes the limbs off and clears brush. Stumps too."
+tower_crane = "A tower crane, for a building site with a lot to lift."
+site_office = "An office in a container, for a site or a yard."
+sorting_plant = "Sorts what you tip into it by size."
+bc_e245_marteau = "A hammer for the excavator that breaks rock, paving and concrete."
+cp_iron300_3m = "Ductile iron pipe, 300 mm: for water mains."
+cp_iron300_5m = "Ductile iron pipe, 300 mm: for water mains."
+cp_iron300_bend45 = "Ductile iron pipe, 300 mm: for water mains."
+cp_steel1000_3m = "Steel culvert, 1 m wide: for water under a road."
+cp_steel1000_6m = "Steel culvert, 1 m wide: for water under a road."
+cp_steel1000_bend45 = "Steel culvert, 1 m wide: for water under a road."
+cp_steel1000_in = "Steel culvert, 1 m wide: for water under a road."
+cp_steel1000_out = "Steel culvert, 1 m wide: for water under a road."
+cp_steel1500_3m = "Steel culvert, 1.5 m wide: for a creek under a road."
+cp_steel1500_6m = "Steel culvert, 1.5 m wide: for a creek under a road."
+cp_steel1500_bend45 = "Steel culvert, 1.5 m wide: for a creek under a road."
+cp_steel1500_in = "Steel culvert, 1.5 m wide: for a creek under a road."
+cp_steel1500_out = "Steel culvert, 1.5 m wide: for a creek under a road."
 
 [find]                 # other words people look for them with
 hauler = "dump truck, dumper, articulated truck, haul truck"
@@ -118,3 +154,11 @@ screener = "a hauler or large loader to tow it, and a machine to load it"
 feeder = "a machine to load it"
 pipe = "something to lift it, such as an excavator with a chain"
 pipe_small = "something to lift it, such as an excavator with a chain"
+
+# finished buildings of City Works: here one builds them
+[not_sold]
+city_apartment = true
+city_brick = true
+city_modern = true
+city_townhouses = true
+city_townhall = true

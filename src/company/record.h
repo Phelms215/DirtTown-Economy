@@ -2,6 +2,7 @@
 // out there, and what the game had paid by then. Loading an older save brings the older record.
 #pragma once
 #include "data.h"
+#include "rest.h"
 #include <cstdint>
 #include <map>
 #include <set>
@@ -19,6 +20,7 @@ public:
     std::vector<Pour> pours;
     std::string world;                                             // the play-through: all saves that come from one start of the map
     double sold = 0;                                               // cents of material sold by the time of this save
+    std::map<std::string, double> shipped;                         // and how much of each good had left by the edge
     std::set<std::string> laid;                                    // contracts whose site was prepared here
     uint32_t Add(Tag t);                                           // gives it its id
     bool Remove(uint32_t id) { return tags.erase(id) != 0; }
@@ -26,8 +28,8 @@ public:
     const std::map<uint32_t, Tag>& Tags() const { return tags; }
     void Clear() { *this = {}; }
     std::string Save() const;
-    bool Load(const std::string& text, std::string* why);          // false: nothing is changed
+    bool Load(const std::string& text, std::string* why);          // false: nothing is changed. A row it cannot read stays in the file
 private:
-    std::map<uint32_t, Tag> tags; uint32_t next = 1;
+    std::map<uint32_t, Tag> tags; uint32_t next = 1; Rest rest; Table top;      // what is not ours to read, and goes back as it was
 };
 }

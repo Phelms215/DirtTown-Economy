@@ -3,7 +3,10 @@
 // an id and counts once however often the game asks for it.
 #pragma once
 #include "data.h"
+#include "land.h"
+#include "trade.h"
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <set>
 
@@ -61,13 +64,16 @@ struct Contract {
     // out for bids: what the client has, by when they want prices, ours, when they decide, how much a good name weighs (0 to 1), and who else is after it
     Cents budget = 0, bid = 0; double closes = 0, answer = 0, weight = 0; std::vector<Rival> rivals; std::string winner;
     double worked = 0;                                             // hours spent on it. They pass only while its map is open
+    std::string wants; Cents each = 0, got = 0, cut = 0;           // a client for loads from any map: the good, what one t or thing of it pays, what was paid so far, and what being late has cost of that. Its hours pass wherever one works
+    bool Supply() const { return !wants.empty(); }
     Cents Off() const;                                             // what being late has cost
     bool Ready() const { for (const Goal& g : goals) if (!g.Met()) return false; return !goals.empty(); }
 };
 
 // What the game itself has paid to one play-through of a map. The company cannot be loaded again, the map can: so a job done a second
 // time in an older save, and material sold a second time, bring nothing.
-struct Paid { std::string world; std::set<std::string> jobs; Cents sold = 0; };
+struct Paid { std::string world; std::set<std::string> jobs; Cents sold = 0; std::map<std::string, double> shipped{}; };      // shipped: of each good, by the edge of the map
+struct Lot { std::string good, contract; double amount = 0, fresh = 0; Cents each = 0, sum = 0; };      // part of a load. contract: whose, "" for whoever buys. fresh: how much of it was not paid before
 struct Task { int kind = 0; std::string name; Cents pays = 0; };   // one of the game's own jobs
 std::vector<std::string> TaskKeys(const std::vector<Task>& all);   // a name for each that stays the same when jobs are added before it
 std::string Plain(const std::string& name);                        // of a mod, to compare: "Concrete & Asphalt", "concrete_and_asphalt"
@@ -85,12 +91,14 @@ public:
     Cents Money() const { return money; }
     bool Did(const std::string& id) const { return ids.count(id) != 0; }
     void Once(const std::string& id) { ids.insert(id); }          // from now on Did()
+    std::set<std::string>& Done() { return ids; }                  // all such names, for what makes up its own
     void Take(const std::string& id, Cents amount, const std::string& why, const std::string& map = "");    // money in
     bool Spend(const std::string& id, Cents amount, const std::string& why, const std::string& map = "");   // false: not enough. True again for an id already paid
     const std::vector<Entry>& Ledger() const { return ledger; }    // the newest last
 
     const std::vector<Asset>& Fleet() const { return fleet; }
     const Asset* Find(const std::string& id) const;
+    bool Held(const std::string& id) const;                        // a machine whose row in the file this version cannot read: it is left alone
     bool Buy(const std::string& id, const std::string& item, const std::string& name, Cents price, bool parks = false, Cents upkeep = 0);          // it stands in the depot then. upkeep: of a used one, per hour on a map
     bool Rent(const std::string& id, const std::string& item, const std::string& name, Cents per_hour, Cents deposit = 0, bool parks = false);
     std::string NewId(const std::string& item) const;              // never used before
@@ -118,7 +126,14 @@ public:
     Cents PaySold(const std::string& world, Cents* sold, Cents amount, const std::string& map);     // sold: in this save up to now, goes up by amount. What of it was not paid before
     void Settled(const std::string& world, const std::vector<std::string>& tasks, Cents sold);      // a save is opened: what it shows as done has been paid
     void Till(Cents amount, const std::string& why, const std::string& map);     // money the game itself moved: it has happened, so it may lead into debt
-    void See(const std::string& map, std::vector<Seen>* machines, const std::map<std::string, Cents>& prices);
+    // ---- loads that leave by the edge of the map. shipped, sold: in this save up to now
+    Market market;
+    Estate estate;                                                 // the land it owns, wants to sell or has sold: see land.h
+    std::vector<Lot> Ask(const std::string& world, const std::map<std::string, double>& shipped, Cents sold, const std::vector<Portion>& load, bool deliver) const;      // what it would bring. deliver: first to the clients who wait for it
+    std::vector<Lot> Ship(const std::string& world, std::map<std::string, double>* shipped, Cents* sold, const std::vector<Portion>& load, bool deliver, const std::string& map);      // it is gone: the same, and paid
+    bool Want(Contract c);                                         // a client for loads comes up, to be signed as it is
+    // missing: what the game cannot make today, as its mod is not there. Such a machine was not sent back
+    void See(const std::string& map, std::vector<Seen>* machines, const std::map<std::string, Cents>& prices, const std::function<bool(const std::string& item)>& missing = nullptr);
 
     // ---- the bank
     const std::vector<Loan>& Loans() const { return loans; }
@@ -195,6 +210,8 @@ private:
     void Seize(Loan& l);
     void Decide();
     Paid& In(const std::string& world);
+    Data odd; double format = 1;                                   // rows that make no sense to this version: each costs only itself
+    Data strange;                                                  // what was in the file and is not ours: another version or mod may want it
     std::vector<Paid> paid; std::vector<std::string> mods; std::set<std::string> counted; bool heard = false;
     std::vector<Bank> banks; std::vector<Account> accounts; uint64_t tenders = 0;
     std::vector<Loan> loans; std::vector<Area> areas; std::vector<std::string> news; std::vector<Message> messages;

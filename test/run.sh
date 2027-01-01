@@ -15,6 +15,7 @@ build-test/t_%: build-test/t_%.o $(PURE)
 -include $(wildcard build-test/*.d)
 M
 make -s -j8 -f $B/Makefile
+export TMPDIR="$(mktemp -d)"; trap 'rm -rf "$TMPDIR"' EXIT      # its own, so that two runs at once do not write into each other
 pids=(); for t in test/*.cpp; do n=$(basename "$t" .cpp); $B/t_$n > $B/$n.txt 2>&1 & pids+=($!); done
 bad=0; for p in "${pids[@]}"; do wait "$p" || bad=1; done
 for t in test/*.cpp; do n=$(basename "$t" .cpp); echo "== $n"; cat $B/$n.txt; done; exit $bad

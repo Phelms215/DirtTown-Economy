@@ -23,7 +23,6 @@ std::vector<Later::Bad> Later::Failed() { const std::lock_guard<std::mutex> l(lo
 namespace fs = std::filesystem;
 static fs::path P(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
 static std::string Spare(const std::string& f) { return f + ".spare"; }
-static void Remove(const std::string& f) { std::error_code e; for (const char* t : { "", ".1", ".2", ".3" }) fs::remove(P(f + t), e); }
 bool Owed::Put(const std::string& file, const std::string& text, std::string* why, bool keep) {
     const bool ok = SaveSafely(file, text, why); if (ok) { Drop(file); return true; } if (!keep) return false;
     { const std::lock_guard<std::mutex> l(lock); texts[file] = text; } std::string no; SaveSafely(Spare(file), text, &no); return false;

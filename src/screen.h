@@ -7,6 +7,7 @@ void Init(const MLApi* api, const char* mod);
 void Site();
 void Tick();                                                      // the key
 void Frame(uintptr_t site);
+void AtEdge();                                                    // the player was stopped at the edge of the map: the page with the other maps
 void Close();
 bool IsOpen();
 void Open(const std::string& address);                            // only with a map open

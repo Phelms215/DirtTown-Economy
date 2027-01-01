@@ -1,5 +1,6 @@
 #include "fleet.h"
 #include "api.h"
+#include "company/edge.h"
 #include "game/game.h"
 #include "host.h"
 #include <algorithm>
@@ -23,7 +24,7 @@ static const char* const AWAY = "@away";                          // in place of
 static const char* const OLD = "@old:";                           // the one a save still has of a machine that was called away since
 static const char* const TWICE = "@twice:";                       // two of them went by the same number
 static std::map<uint32_t, unsigned> later; static std::set<uint32_t> told;      // those the game would not let go: when to ask again, and whether the player has heard of it
-static struct { std::vector<std::string> left; std::string to; size_t went = 0, all = 0; bool leave = false; unsigned next = 0; } convoy;
+static struct { std::vector<std::string> left; std::string to; size_t went = 0, all = 0; bool leave = false; unsigned next = 0; int out = 0; } convoy;      // out: how often the player was asked to climb out
 
 void Init(const MLApi* a, const char* mod) { ml = a; MOD = mod; }
 void Site() { known.clear(); first = true; ticks = 0; failed.clear(); coming.clear(); carried.clear(); unload = {}; laid.clear(); later.clear(); told.clear(); convoy = {}; }
@@ -107,7 +108,7 @@ static void Match(uintptr_t site, const std::vector<Here>& here) { // after load
     Company& c = host::Company(); char why[128];
     for (size_t k = here.size(); k-- > 0;) {                      // from the last on: taking one away may move those behind it
         const Here& h = here[k]; const economy::Tag* t = TagOf(h.m); if (!t || !c.Founded() || t->asset.empty()) continue;
-        const std::string id = t->asset; if (id[0] == '@') continue;
+        const std::string id = t->asset; if (id[0] == '@' || c.Held(id)) continue;
         const Asset* a = c.Find(id);
         if (a && c.Left(id, host::Map())) { host::Record().Get(t->id)->asset = OLD + id; continue; }      // See() takes it away
         if (a && a->where == Where::road && a->to == host::Map()) { c.Arrive(id, nullptr); host::Changed(); }       // saved with the map, but the game ended before the company heard
@@ -154,13 +155,16 @@ static void TakeAway(uintptr_t site, const std::vector<Going>& all) {
     }
 }
 static bool Parks(const catalog::Item& i) { return i.sort == catalog::Sort::vehicle || i.sort == catalog::Sort::trailer; }
+static bool Missing(const std::string& item) { return !item.empty() && !catalog::Find(item); }      // the game cannot make it today
 static void See(uintptr_t site) {
     std::vector<Here> here = Standing(site); Company& c = host::Company(); economy::Record& record = host::Record();
     if (first) { Match(site, here); here = Standing(site); }
     std::set<uintptr_t> there; for (const Here& h : here) there.insert(h.m);
     std::erase_if(known, [&](const auto& k) { return !there.count(k.first); });
     std::set<uint32_t> tags; for (const Here& h : here) { if (!TagOf(h.m)) NewTag(h); economy::Tag* t = TagOf(h.m); tags.insert(t->id); for (int k = 0; k < 3; k++) t->at[k] = h.at[k]; }
-    std::vector<uint32_t> old; for (const auto& [id, t] : record.Tags()) if (!tags.count(id)) old.push_back(id);
+    std::vector<uint32_t> old; for (const auto& [id, t] : record.Tags()) if (!tags.count(id) && !Missing(t.item)) old.push_back(id);
+    if (first && c.Founded()) { std::set<std::string> wait; for (const auto& [id, t] : record.Tags()) if (Missing(t.item)) wait.insert(t.item); for (const Asset& a : c.Fleet()) if (a.where == Where::map && a.map == host::Map() && Missing(a.item)) wait.insert(a.item);      // neither sold nor gone: they come back when their mod does
+        if (!wait.empty()) { std::string all; for (const std::string& i : wait) all += (all.empty() ? "" : ", ") + i; ml->Log(MOD, "the game does not have these today, as their mod is missing. They are kept for when it is back: %s", all.c_str()); ml->Toast("Some of your machines are missing because their mod is not there. They are kept for you"); } }
     for (uint32_t id : old) record.Remove(id);
     if (first && c.Founded()) Clear(here); first = false;
     if (!c.Founded()) return;
@@ -175,13 +179,13 @@ static void See(uintptr_t site) {
         if (!t->asset.empty() && t->asset[0] != '@' && !have.insert(t->asset).second) t->asset = TWICE + t->asset;      // the company has it once
         const std::string asset = t->asset; const bool sent = !asset.empty() && asset[0] == '@';
         if ((t->site && !sent) || (paid && asset.empty())) continue;      // the site's own
-        if (!asset.empty() && (sent || !c.Find(asset))) { if (in != here[i].m) going.push_back({ here[i].m, t->id, "" }); continue; }      // sold, given back, taken by the bank, or not to be here
+        if (c.Held(asset)) continue; if (!asset.empty() && (sent || !c.Find(asset))) { if (in != here[i].m) going.push_back({ here[i].m, t->id, "" }); continue; }      // sold, given back, taken by the bank, or not to be here
         const catalog::Item* it = catalog::Find(here[i].item); if (!it) continue;
         if (it->sort != catalog::Sort::piece) { Seen s; s.id = asset; s.item = it->id; s.name = it->title; s.parks = Parks(*it); if (s.id.empty() && host::ShopPaid() > 0) { s.paid = host::ShopPaid(); host::ShopPaid() = 0; } seen.push_back(s); of.push_back(i); }
         else if (!paid) { if (host::ShopPaid() > 0) { host::ShopPaid() = 0; t->paid = true; } else if (c.Goods(it->title, host::Cost(it->id), host::Map())) t->paid = true; else going.push_back({ here[i].m, 0, TooMuch(it->id) }); }
     }
     host::ShopPaid() = 0; std::map<std::string, Cents> prices; for (const Seen& s : seen) if (s.id.empty()) prices[s.item] = host::Cost(s.item);
-    c.See(host::Map(), &seen, prices);
+    c.See(host::Map(), &seen, prices, Missing);
     for (size_t k = 0; k < seen.size(); k++) if (seen[k].id.empty()) going.push_back({ here[of[k]].m, 0, TooMuch(seen[k].item) }); else { economy::Tag* t = TagOf(here[of[k]].m); t->asset = seen[k].id; t->paid = true; }
     if (!going.empty()) TakeAway(site, going);
     if (c.Money() < had) host::Tell("Bought for " + Dollars(had - c.Money()));
@@ -333,7 +337,7 @@ void Tick(uintptr_t site, const double me[3]) {
         if (const Asset* on = here ? nullptr : host::Company().Find(Carrier(a)); on && on->where == Where::road && on->to == a.to && !failed.count(on->id) && !Stands(on->id)) continue;      // that one first
         if (!here) { coming.push_back({ a.id, false, "" }); break; }
     }
-    if (!coming.empty()) { const Coming next = coming.front(); coming.erase(coming.begin()); if (next.given || !Offered(site, me, next)) SetDown(site, me, next); }
+    while (!coming.empty()) { const Coming next = coming.front(); coming.erase(coming.begin()); if (next.given || !Offered(site, me, next)) { SetDown(site, me, next); break; } }      // a whole cart is offered at once, to come on one truck
 }
 
 // ---- a machine that a contract leaves on its site
@@ -425,7 +429,7 @@ bool Pack(uintptr_t site, const std::vector<std::string>& ids, const std::string
     Company& c = host::Company(); auto no = [&](const std::string& w) { *why = w; return false; };
     if (site && (first || unload.machine || !convoy.to.empty())) return no("Wait a moment");
     if (const Cents all = Fare(ids, to); all > c.Money()) return no("That costs " + Dollars(all) + ", and the company has " + Dollars(c.Money()));
-    std::vector<std::string> here; for (const std::string& id : ids) if (const Asset* a = c.Find(id); a && site && Stands(id)) { if (!Free(site, id)) return no("Get out of the " + a->name + " first"); here.push_back(id); }
+    std::vector<std::string> here; for (const std::string& id : ids) if (const Asset* a = c.Find(id); a && site && Stands(id)) { if (!Free(site, id) && !game::CanGetOut()) return no("Get out of the " + a->name + " first"); here.push_back(id); }
     bool any = false; for (const std::string& id : ids) if (const Asset* a = c.Find(id); a && std::find(here.begin(), here.end(), id) == here.end()) { const Cents fee = Fare(*a, to); const std::string name = a->name; if (!c.Pack(id, to)) continue; std::erase_if(coming, [&](const Coming& k) { return k.asset == id; }); std::erase_if(carried, [&](const auto& k) { return k.second.asset == id; }); any = true; if (fee) c.Charge("Transport of " + name, fee, to); }
     if (any) { host::Changed(); if (!host::Write()) ml->Log(MOD, "what was packed is not written yet"); }
     if (site) { convoy = {}; convoy.left = here; convoy.to = to; convoy.all = here.size(); convoy.leave = leave; convoy.next = ticks + 1; }
@@ -434,6 +438,7 @@ bool Pack(uintptr_t site, const std::vector<std::string>& ids, const std::string
 bool Packing() { return !convoy.to.empty(); }
 static void Drive(uintptr_t site) {                               // one after the other: each takes along what is on it
     convoy.next = ticks + 6; std::string why;
+    if (convoy.out < 4 && std::any_of(convoy.left.begin(), convoy.left.end(), [&](const std::string& id) { return !Free(site, id); }) && game::GetOut(site)) { convoy.out++; convoy.next = ticks + 15; return; }      // still in it after that: Send() says so, and nobody leaves
     while (!convoy.left.empty()) {
         const std::string id = convoy.left.front(); const Asset* a = host::Company().Find(id); if (!a || !Stands(id)) { convoy.left.erase(convoy.left.begin()); continue; }      // it went along with the one it was hitched to
         const std::string name = a->name; if (Send(site, id, convoy.to, &why)) { host::Changed(); convoy.went++; convoy.left.erase(convoy.left.begin()); return; }
@@ -442,6 +447,54 @@ static void Drive(uintptr_t site) {                               // one after t
     const bool leave = convoy.leave; const std::string to = convoy.to; convoy = {}; if (!leave) { host::Tell("Sent to " + host::MapName(to)); return; }
     if (!host::Write()) { ml->Toast("The company could not be saved, so nobody leaves yet"); return; }
     host::Next(to); game::Leave(site);
+}
+std::vector<std::string> Along(uintptr_t site, uintptr_t machine, std::string* theirs) {
+    std::vector<std::string> ids; if (first) return ids; const std::vector<Here> all = Standing(site); std::vector<Plan> plans; std::vector<char> in(all.size(), 0), known_plan;
+    for (const Here& h : all) { Frame f; Plan p; const bool ok = FrameOf(site, h, &f); if (ok) { p.x = h.at[0]; p.z = h.at[2]; p.yaw = f.yaw; for (int k = 0; k < 4; k++) p.e[k] = f.e[k]; } plans.push_back(p); known_plan.push_back(ok); }
+    std::vector<size_t> todo; for (size_t i = 0; i < all.size(); i++) if (all[i].m == machine) { todo.push_back(i); in[i] = 1; }
+    while (!todo.empty()) {
+        const size_t i = todo.back(); todo.pop_back(); const economy::Tag* t = TagOf(all[i].m);
+        if (t && !t->asset.empty() && t->asset[0] != '@' && host::Company().Find(t->asset)) ids.push_back(t->asset); else if (theirs && theirs->empty() && t && t->with.empty()) *theirs = all[i].m == machine ? "The " + NameOf(all[i].item) + " belongs to this map and stays here." : "The " + NameOf(all[i].item) + " belongs to this map. If it is hitched to your machine, unhitch it first.";
+        const catalog::Item* a = catalog::Find(all[i].item); const bool carries = a && Parks(*a); uintptr_t on[16]; const int n = game::Mounted(site, all[i].m, on);
+        for (size_t k = 0; k < all.size(); k++) if (!in[k]) {
+            const catalog::Item* b = catalog::Find(all[k].item); if (!b || b->sort == catalog::Sort::piece) continue;
+            if (std::find(on, on + n, all[k].m) != on + n || (carries && known_plan[i] && known_plan[k] && (Covers(plans[i], plans[k].x, plans[k].z) || (b->sort == catalog::Sort::trailer && Hitched(plans[i], plans[k]))))) { in[k] = 1; todo.push_back(k); }
+        }
+    }
+    return ids;
+}
+bool Leaving() { return !convoy.to.empty() && convoy.leave; }
+static std::vector<uintptr_t> Pulled(uintptr_t site, uintptr_t machine, std::vector<Plan>* plans) {      // it, and then what is hitched to it, one behind the other
+    std::vector<uintptr_t> v; const std::vector<Here> all = Standing(site); std::vector<Plan> at(all.size()); std::vector<char> ok(all.size(), 0); Frame f;
+    for (size_t i = 0; i < all.size(); i++) if (FrameOf(site, all[i], &f)) { at[i].x = f.at[0]; at[i].z = f.at[2]; at[i].yaw = f.yaw; for (int k = 0; k < 4; k++) at[i].e[k] = f.e[k]; ok[i] = 1; if (all[i].m == machine) { v.push_back(machine); if (plans) plans->push_back(at[i]); } }
+    for (size_t n = 0; n < v.size() && v.size() < 4; n++) for (size_t k = 0; k < all.size(); k++) if (ok[k] && std::find(v.begin(), v.end(), all[k].m) == v.end()) {
+        const catalog::Item* b = catalog::Find(all[k].item); if (!b || b->sort != catalog::Sort::trailer) continue; const size_t i = (size_t)(std::find_if(all.begin(), all.end(), [&](const Here& h) { return h.m == v[n]; }) - all.begin());
+        if (Hitched(at[i], at[k])) { v.push_back(all[k].m); if (plans) plans->push_back(at[k]); } }
+    return v;
+}
+std::vector<Plan> Train(uintptr_t site, uintptr_t machine, bool* loose) {
+    std::vector<Plan> plans; const std::vector<uintptr_t> ours = Pulled(site, machine, &plans); *loose = false; if (ours.empty()) return plans; Pose r; double p[3];
+    for (size_t i = 0; i < game::Rocks(site) && !*loose; i++) if (game::RockAt(site, i, &r)) for (const Plan& q : plans) *loose |= Covers(q, r.at[0], r.at[2]);
+    std::vector<uintptr_t> held; for (const uintptr_t m : ours) { uintptr_t on[16]; const int n = game::Mounted(site, m, on); held.insert(held.end(), on, on + n); }
+    for (const Here& h : Standing(site)) if (std::find(ours.begin(), ours.end(), h.m) == ours.end() && std::find(held.begin(), held.end(), h.m) == held.end() && game::Where(h.m, p)) for (const Plan& q : plans) *loose |= Covers(q, p[0], p[2]);
+    return plans;
+}
+bool Lay(uintptr_t site, uintptr_t machine, const Plan& q) {
+    int i = -1; for (size_t k = 0; k < game::Machines(site); k++) if (game::Machine(site, k) == machine) i = (int)k; if (i < 0) return false;
+    auto Top = [&](double x, double z) { float hi = -1e9f; for (int k = 0; k < 45; k++) { const double a = q.e[0] + (q.e[1] - q.e[0]) * (k % 5) / 4, b = q.e[2] + (q.e[3] - q.e[2]) * (k / 5) / 8, s = std::sin(q.yaw), c = std::cos(q.yaw); const float g = game::Ground(site, (float)(x + a * c + b * s), (float)(z - a * s + b * c)); if (std::isfinite(g)) hi = std::fmax(hi, g); } return hi; };
+    const float top = Top(q.x, q.z); if (top < -1e8f || !game::Put(site, i, (float)q.x, top + .05f, (float)q.z, (float)q.yaw)) return false;
+    double p[3]; if (game::Where(machine, p)) if (const double dx = p[0] - q.x, dz = p[2] - q.z; std::hypot(dx, dz) > .1 && std::hypot(dx, dz) < 12) game::Put(site, i, (float)(q.x - dx), top + .05f, (float)(q.z - dz), (float)q.yaw);      // its place is not the one it is put by
+    return true;
+}
+bool Turn(uintptr_t site, uintptr_t machine, Edge& edge, double* turned) {
+    std::vector<Plan> plans; const std::vector<uintptr_t> ours = Pulled(site, machine, &plans); Plan p; int self = -1; double me[3]; if (!game::Where(machine, me)) return false;
+    for (size_t k = 0; k < game::Machines(site); k++) if (game::Machine(site, k) == machine) self = (int)k;
+    if (!plans.empty()) p = plans[0]; else { float yaw = 0; if (self < 0 || !game::Yaw(site, (size_t)self, &yaw)) return false; p.x = me[0]; p.z = me[2]; p.yaw = yaw; p.e[0] = p.e[2] = -.35; p.e[1] = p.e[3] = .35; }      // on foot
+    double behind = 0; for (size_t k = 1; k < plans.size(); k++) behind += plans[k].e[3] - plans[k].e[2] + .5;
+    LookRound(site); trees = game::Trees(site, me, 95); way_out = 2; const float e[4] = { (float)p.e[0] - .3f, (float)p.e[1] + .3f, (float)(p.e[2] - behind) - .5f, (float)p.e[3] + .5f }; const double away[3] = { 1e6, 0, 1e6 }; float top;
+    std::erase_if(stands, [&](const Stand& s) { return s.m == machine || std::find(ours.begin(), ours.end(), s.m) != ours.end() || Covers(p, s.x, s.z); });
+    bool done = false; for (const double yaw : Inward(edge, p.x, p.z, p.yaw)) { for (double d = 0; d < 45 + behind && !done; d += 1) { Plan q = p; q.yaw = yaw; q.x += d * std::sin(yaw); q.z += d * std::cos(yaw); if (Fits(site, away, e, self, q.x, q.z, yaw, 0, &top)) done = Lay(site, machine, q); } if (done) { *turned = yaw; break; } }
+    way_out = 0; return done;
 }
 bool Free(uintptr_t site, const std::string& asset) { const uintptr_t in = ml->Controlled(site); const economy::Tag* t = in ? TagOf(in) : nullptr; return !t || t->asset != asset; }
 std::map<std::string, int> Theirs() {
@@ -460,5 +513,23 @@ bool Order(uintptr_t site, const catalog::Item& i, bool hire, bool bring, std::s
     if (i.sort == catalog::Sort::piece) { coming.push_back({ "", true, i.id }); return true; }
     const std::string id = c.NewId(i.id); const bool ok = hire ? c.Rent(id, i.id, i.title, catalog::Hire(i), 0, Parks(i)) : c.Buy(id, i.id, i.title, d.price >= 0 ? d.price : host::Cost(i.id), Parks(i), d.upkeep);
     if (!ok) { *why = "That did not go through"; return false; } if (!d.once.empty()) c.Once(d.once); host::Changed(); return !bring || Bring(site, id, why);
+}
+// ---- a whole cart
+Sum Add(const std::vector<Want>& all) {
+    Sum s; for (const Want& w : all) { s.goods += host::Cost(w.item->id) * w.n; s.freight += host::AtHome() ? 0 : catalog::Freight(*w.item) * w.n; s.kg += std::max(0., w.item->kg) * w.n; s.things += w.n; if (Parks(*w.item)) s.parks += w.n; if (w.item->sort == catalog::Sort::piece) s.pieces += w.n; } return s;
+}
+static Cents Owed() {                                             // goods are paid when they are set down: those still on their way
+    Cents o = 0; for (const Coming& k : coming) if (k.asset.empty() && !k.item.empty()) o += host::Cost(k.item); for (const auto& [id, k] : carried) if (k.asset.empty() && !k.item.empty()) o += host::Cost(k.item); return o;
+}
+std::string Refuse(uintptr_t site, const std::vector<Want>& all, bool bring) {
+    const Sum s = Add(all); const Cents owed = Owed(), need = s.goods + (bring ? s.freight : 0) + owed, has = host::Company().Money();
+    if (!s.things) return "the cart is empty"; if (!bring && s.pieces) return "goods do not wait at the depot, only machines and attachments do";
+    if (need > has) return "the company is " + Dollars(need - has) + " short" + (owed ? ", with " + Dollars(owed) + " for what is still on its way" : "");
+    if (bring && s.parks) if (const int there = (int)game::Vehicles(site); there + s.parks > MOST) return "the site has room for " + std::to_string(std::max(0, MOST - there)) + " more vehicles, and " + std::to_string(s.parks) + " are in the cart";
+    return "";
+}
+int Order(uintptr_t site, const std::vector<Want>& all, bool bring, std::string* why) {
+    if (*why = Refuse(site, all, bring); !why->empty()) return 0;
+    int n = 0; for (const Want& w : all) for (int k = 0; k < w.n; k++) { if (!Order(site, *w.item, false, bring, why)) return n; n++; } return n;
 }
 }

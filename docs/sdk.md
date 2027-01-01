@@ -7,7 +7,7 @@ each other in the game. What is wrong in a file is left out and named in `mods/m
 | File | What it adds |
 |---|---|
 | `mymod.prices.toml` | prices, names and descriptions of your machines, goods and materials |
-| `mymod.web.toml` | sites, banks, shop departments, contractors, and work that goes out for bids |
+| `mymod.web.toml` | sites, banks, shop departments, contractors, clients for loads, work that goes out for bids, and what buildings add to the price of land |
 | `contracts/mymod_*.toml` | a contract of its own, with things set up on its map if you like |
 
 Economy is optional for your mod. Without it these files do nothing.
@@ -42,7 +42,7 @@ without a price gets one by its weight, and the shop says so.
 address = "mydealer.dirt"       # no slash, no spaces. The same address as another mod's replaces that site
 title = "My Dealer"
 slogan = "Diggers and more"
-kind = "shop"                   # shop, used, rental, bank, bids, loose, finance (lists all banks), or page for words only
+kind = "shop"                   # shop, used, rental, bank, bids, loose, finance (lists all banks), land (whole maps, bought and sold), or page for words only
 sells = ["earth", "my_things"]  # shop, rental: its departments. Leave it out for everything
 bank = "my_bank"                # bank: whose site it is
 text = "..."                    # bank, page
@@ -139,6 +139,25 @@ each = 260
 material = 55                   # what one costs to build, for the hint on the site
 ```
 
+## Clients for loads
+Economy itself makes up offers as "400 t of iron ore, $228 a t", for materials that lie on a map the company has been to. Who asks for what is a list. The sizes, prices and hours are its own.
+```toml
+[[buyer]]
+name = "Ridgeway Steel"
+text = "The furnace runs day and night."      # a sentence or two
+wants = ["rusty_ore", "rusty_ore_2"]          # the game's own names of materials
+```
+For a contract with your own numbers, or for goods that are no material, use `Want` in code.
+
+## What stands on a piece of land
+The company can own maps and sell them. What was built there counts at 90 percent of its material. For what your mod counts (see Counting), one line says what one of it is worth:
+```toml
+[[built]]
+metric = "my_sheds"
+each = 4200                     # dollars
+```
+Without it the `material` of a `[[job_goal]]` with that metric is taken. Economy's own file has `poles`, `line_m` and `transformers`. For anything else tell the sum with `Worth` in code.
+
 ## Counting
 A goal's `metric` is a word that some mod counts. The mod says so once with `Counts("pad_m2")`, and then `Measure("pad_m2", 18)` whenever it changes,
 and after a map opens. Economy counts nothing itself. Its own contracts use `pad_m2` (Concrete & Asphalt), `poles`, `line_m`,
@@ -208,6 +227,14 @@ const EconomyApi* eco = EconomyBind();      // from your first tick. Null: Econo
 | `Carries`, `Deliver`, `Tipped`, `GiveBack` | since version 2: your mod brings what the company ordered, by truck |
 | `Company` | since version 2: a short name of the company being played, to keep your own files apart |
 | `Notify` | since version 3: shows a message and keeps it on the company's Notifications page |
+| `Good(&good)` | since version 4: something of yours is sold at the edge of the map, see Goods and demand |
+| `Demand`, `SetDemand`, `SalePrice` | since version 4: how much a good is wanted, and what one of it brings there now |
+| `Want(&want)` | since version 4: a client's offer for many loads of one good |
+| `OnDelivery(mod, heard)` | since version 4: you hear of each sale and delivery |
+| `Worth(site, mod, dollars, includes)` | since version 5: what all that is yours on this map is worth, see Land |
+| `CompanyName()` | since version 5: the company's name as the player wrote it |
+| `page->Mail(id, from, subject, small, when, fresh)`, `page->Letter(from, address, to, subject, when)` | since version 5, while a page of yours is drawn: a line of an inbox, 1 when it is clicked, and the top of a mail that is open |
+| `Contract(id, &out)`, `OnContract(mod, heard)` | since version 5: whether a contract is on offer, signed, done or given up, its map and its percent |
 
 Loose pieces with 24 corners, which is how Hand Tools makes them, and what lies in beds and buckets travel by themselves. Use `Hauls` for what your
 mod keeps about a thing. Wheelbarrows travel with their load.
@@ -215,6 +242,40 @@ mod keeps about a thing. Wheelbarrows travel with their load.
 **Deliveries.** `Carries` offers you each new order on the open map: goods, loose loads, and machines from a shop or the depot. Return 1 and it is yours
 to bring: `Deliver` puts goods or the machine down, `Tipped` says how much of a loose load came out of your bed, and `GiveBack` lets the rest come by itself.
 Look at `eco->version` first: it is 1 in Economy 0.2 and older, which has none of this.
+
+**Goods and demand.** What stands on a truck at the edge of the map can be sold there. Materials of the map need nothing: each is known by its name in the game, and weighed in t. Tell
+`Good` about the rest, from your first tick:
+```c
+EconomyGood wheat = {0};  wheat.id = "wheat";  wheat.price = -1;                       // a material you added to the map: what lies loose in a bed
+EconomyGood bale = {0};   bale.id = "mymod:hay";  bale.name = "hay";  bale.one = "bale";  bale.many = "bales";  bale.price = 40;
+bale.half[0] = .45f;  bale.half[1] = .35f;  bale.half[2] = .35f;                       // pieces with 24 corners of just this size, lying on the truck or its trailer
+EconomyGood milk = {0};   milk.id = "mymod:milk";  milk.name = "milk";  milk.one = "can";  milk.price = 30;
+milk.has = Cans;  milk.take = TakeCans;                                                // only your mod knows how many there are
+```
+The price of one is `price` times `Demand`, less ten percent. Demand drifts between 0.8 and 1.25 by itself, each good in its own time. `SetDemand("mymod:hay", 1.6)` holds it until you set it again, for a
+dry summer for instance; 0 lets it drift again. Either way it drops when the player sells a lot, and comes back by half every ten hours of work.
+`Want` offers a contract: it stands on BidBoard under To sign, the card at the edge asks for it before anything is sold freely, and each load is paid at the contract's own price.
+Its `id` is good once, for good. Call it while `Founded()` is 1; it returns 0 when the offer is known already or the good is not. `OnDelivery` is called after the load is gone and paid.
+These goods and contracts are kept in the company's file under your ids, also while your mod is out.
+
+**How a contract stands.** Ask by its id, and hear when it changes:
+```c
+static void Heard(uintptr_t site, const EconomyContract* now, int before) {
+    if (!strcmp(now->id, "my_contract") && now->state == ECONOMY_SIGNED && before == ECONOMY_OFFERED) Begin(now->map);
+}
+if (eco->version >= 5) { eco->OnContract("mymod", Heard);  EconomyContract c;  if (eco->Contract("my_contract", &c) == ECONOMY_SIGNED) Show(c.percent); }
+```
+The states are `ECONOMY_NO_CONTRACT`, `ECONOMY_OFFERED`, `ECONOMY_TENDER` (out for bids), `ECONOMY_SIGNED`, `ECONOMY_DONE`, `ECONOMY_GIVEN_UP` and `ECONOMY_LOST` (somebody else won the
+bids). A contract never fails by itself. `Heard` is called for every contract, when its state or its whole percent changes while a map is open. Ask once after a map opens: what was signed on the
+start screen is not told.
+
+**Land.** Tell Economy what stands on the open map, and the company gets more for it when it sells the land:
+```c
+if (eco->version >= 5) eco->Worth(site, "My Mod", 18500, "my_sheds my_fence_m");      // dollars: for a start, what the materials of all of it cost today
+```
+Say it again whenever it changes, and after a map opens. It returns 0 while Economy is not ready for that map, about its first second: say it again then. Give 0 when nothing of yours stands there, and a
+number below 0 while you cannot tell. The last argument names those of your metrics that this sum has in it already, so that they do not count twice; null for none. Call it on every map: Economy
+knows which are the company's. The sum is kept with the land, so the map need not be open when it is sold. Only the last thing you said counts.
 
 **Contracts on screen.** While the company has a contract on the open map, its goals stand at the top right, and the map's own jobs are neither
 checked nor paid. Keep your `Measure` up to date, and write goals short: they are read there.

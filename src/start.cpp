@@ -35,12 +35,12 @@ static void Frame(const std::vector<game::SiteRow>& rows, bool* cover, game::Cho
     MLImGui g; if (GetModuleHandleA("infra_core.dll") || !game::MenuImGui(&g)) return;      // the old Core has the same screen
     const ULONGLONG t = GetTickCount64(); if (t - last > 1000) {  // the start screen has just come up
         std::string any; for (const auto& r : rows) for (const auto& s : r.saves) if (any.empty()) any = s.file;
-        host::AtStart(); host::Root(any); host::Adopt(rows); host::Arrived(rows); firms = host::Firms(); founding = false; ui::Unsure(); up_at = t;
+        host::AtStart(); host::Root(any); host::Adopt(rows); host::Arrived(rows); firms = host::Firms(); founding = false; ui::Unsure(); up_at = t; if (!host::Next().empty() && host::Slug().empty()) plain = true;      // played without a company, and on to another map the same way
     }
     last = t; paper::Begin(g); ui::Style style; const float k = paper::S(); const ImVec2 all = ImGui::GetIO().DisplaySize;
     constexpr ImGuiWindowFlags FLAGS = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
     if (plain) {
-        if (c->what != game::Choice::NONE) host::Chose(false);
+        if (c->what != game::Choice::NONE) { host::Chose(false); host::Next(""); } else if (!host::Next().empty() && t - up_at > 1500) { pages::Where w; w.rows = &rows; w.go = c; pages::Onward(w, true); }
         ImGui::SetNextWindowPos(ImVec2(all.x * .5f, all.y - 14 * k), ImGuiCond_Always, ImVec2(.5f, 1)); ImGui::SetNextWindowSize(ImVec2(230 * k, 0));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8 * k, 8 * k));
         if (ImGui::Begin("##economy_companies", nullptr, FLAGS)) { const ImVec2 a = ImGui::GetWindowPos(), s = ImGui::GetWindowSize(); paper::Paper(ImGui::GetWindowDrawList(), a, ImVec2(a.x + s.x, a.y + s.y)); if (paper::Button("Your companies", ImVec2(ImGui::GetContentRegionAvail().x, 0), true)) { plain = false; firms = host::Firms(); } }

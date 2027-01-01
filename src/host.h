@@ -38,16 +38,22 @@ void Chose(bool with_company, const std::string& title = "");     // on the star
 void Next(const std::string& map); const std::string& Next();      // where the start screen is to go on to by itself, "" for nowhere
 void AtStart();                                                   // the start screen has come up
 const std::string& Shut();                                        // the map whose save the game would not open just now, or ""
+struct Place { std::string title; uint64_t workshop = 0; std::string by{}, size{}; };
+const std::vector<Place>& Places();                               // every map that is installed, as the start screen listed them last
+bool Is(const Place& p, const std::string& map);
+bool Anyones(const std::string& save_file);                        // it belongs to some company
 bool AtHome();
 bool Mine(const std::string& save_file);
 std::string Stem(const std::string& path);
 std::string MapId(const std::string& title);                      // the maps' own names, learnt by visiting; guessed before
+std::string Guess(const std::string& title);                      // what it goes by as long as nobody has been there
 std::string MapName(const std::string& id);
 economy::Cents StartMoney(Start s); economy::Cents StartLoan(Start s);
 economy::Web& Web();                                              // sites, banks and the rest, of every mod
 economy::Cents& ShopPaid();                                       // what the game's own shop took since the last new machine was seen
 void Counts(const std::string& metric);                           // a mod says that it counts this for contracts
 void Measure(const std::string& metric, double have);             // and how much there is
+const std::map<std::string, double>& Counted();                   // all that was measured on the open map
 double Price(const std::string& item);                            // dollars, now and here. Below 0: no mod names one
 economy::Cents Cost(const std::string& item);                     // the same in cents, 0 when none
 void Prepare(uintptr_t site);                                     // lays out what the contract under way brings to this map, once

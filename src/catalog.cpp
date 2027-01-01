@@ -31,7 +31,7 @@ static Facts Weigh(const std::string& text) {
             if (part == "track_pair" && key == "radius") f.track = std::max(f.track, v);
             if (part == "hooks" && key == "offset") f.fits = true;
         }
-        if (part == "wheels" || part == "axle") f.wheels = true;
+        if (part == "wheels" || part == "axle" || part == "engine" || part == "seat") f.wheels = true;      // some machines have wheels of a sort of their own, as a trench roller: what has an engine or a seat is no thing either
         if (part == "bucket" || part == "bracket" || part == "container") f.fits = true;
         i = e + 1;
     }
@@ -115,6 +115,6 @@ const Item* Of(const std::string& m) {                            // "delivered_
     for (const auto& [id, i] : by) Try(id, true); for (const auto& [id, s] : sorted) if (!Sold(id)) Try(id, false);
     known[m] = best; return Find(best);
 }
-Cents Hire(const Item& i) { return std::max<Cents>(500, i.price / 500 / 100 * 100); }
+Cents Hire(const Item& i) { return std::max<Cents>(500, i.price / 1000 / 100 * 100); }      // a day of 8 hours is .8 % of its price. Real yards take .4 to .5 % by the day, and more by the hour
 Cents Freight(const Item& i) { return i.sort == Sort::piece ? 0 : (15000 + i.price / 1000) / 1000 * 1000; }
 }
